@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Mercados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: mesa de gráficos de jornal financeiro — direto, denso, sem enfeite
+   IDEA: carta topográfica do mercado — o preço é o relevo, os indicadores são as curvas de nível
+   PICTURE: o gráfico de velas grande, com médias e bandas, ocupa o primeiro ecrã
+   COLOUR and TYPE: terra #fbfbf2, tinta #13242e, curva marrom #a8551b, mar #bfe3ee, rota magenta #d6127e; Overpass 800 + Overpass
+   LAYOUT: barra de busca no topo, gráfico à esquerda e painel-legenda à direita; empilha abaixo de 900px */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#12262f);--ink:light-dark(#13242e,#e4eef0);--mute:light-dark(#5b6b73,#93a8b0);
+--line:light-dark(#dfe3d6,#21404c);--sea:light-dark(#bfe3ee,#1d4756);--brown:light-dark(#a8551b,#e0955c);--mag:light-dark(#d6127e,#ff4fa8);
+--up:light-dark(#17875a,#3cc48a);--dn:light-dark(#c2362b,#ff6b5e);--chip:light-dark(#eef1e6,#183440)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(26px,3.4vw,40px)}h2{font-size:24px}h3{font-size:17px}
+a{color:var(--mag)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,14px)}
+header{border-bottom:1px solid var(--line);background:var(--panel)}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:14px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:10px 14px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;min-height:44px;display:inline-flex;align-items:center}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+.brand{display:flex;gap:10px;align-items:center;font-weight:800;font-size:20px}
+.brand svg{flex:none}
+.view{display:none;padding-block:22px 48px}.view.on{display:block}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+button{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer;font-weight:600}
+button.pri{background:var(--mag);border-color:var(--mag);color:#fff}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:6px 12px;min-height:38px;font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:var(--panel)}.seg button.on{background:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.head{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:10px}
+.price{font:800 clamp(30px,4vw,44px)/1 Overpass,system-ui,sans-serif;white-space:nowrap}
+.chg{font-weight:800;white-space:nowrap}.pos{color:var(--up)}.neg{color:var(--dn)}
+.src{font-size:13px;color:var(--mute)}
+.demo{background:var(--sea);color:var(--ink);border-radius:8px;padding:8px 12px;font-size:14px;margin-bottom:10px;display:none}
+.ch{position:relative;width:100%}
+#cMain{height:440px}#cRsi,#cMacd,#cSto{height:130px;border-top:1px dashed var(--line)}
+@media(max-width:600px){#cMain{height:340px}}
+.tg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.tg label{display:inline-flex;gap:6px;align-items:center;font-size:14px;background:var(--chip);border-radius:20px;padding:6px 12px;cursor:pointer;min-height:36px}
+.tg input{min-height:0;width:16px;height:16px;accent-color:var(--mag)}
+.sw{display:inline-block;width:14px;height:3px;border-radius:2px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.kpi{border-top:2px solid var(--line);padding-top:6px}
+.kpi b{display:block;font-size:clamp(16px,1.6vw,20px);font-weight:800;overflow-wrap:anywhere}
+.kpi span{font-size:13px;color:var(--mute)}
+.read{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px;font-size:15px}
+.read li{padding-left:16px;position:relative}
+.read li::before{content:"";position:absolute;left:0;top:.55em;width:8px;height:8px;border-radius:50%;background:var(--c,var(--mute))}
+.note{font-size:13px;color:var(--mute);margin-top:12px}
+.wl{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.wl div{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.wl button{min-height:36px;padding:4px 10px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.item .k{font-size:13px;font-weight:600;color:var(--brown)}
+.item p{margin:0;font-size:15px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.row label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);text-decoration:none;font-weight:600}
+.grp{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:0 0 12px;padding:0 16px}
+.grp>summary{font-weight:800;font-size:18px;gap:10px}.grp>summary small{font-weight:400;color:var(--mute);font-size:14px}
+.seghd{font-size:13px;font-weight:600;color:var(--brown);margin:10px 0 6px}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;padding-bottom:12px}
+.asset{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 10px;min-height:52px}
+.asset .go{flex:1;display:flex;flex-direction:column;align-items:flex-start;background:none;border:0;padding:4px 0;min-height:0;text-align:left;font-weight:400}
+.asset .go b{font-weight:800}.asset .go span{font-size:13px;color:var(--mute);line-height:1.3}
+.asset .q{text-align:right;font-size:14px;white-space:nowrap;line-height:1.3}
+@media(max-width:600px){#setores{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}#setores button{flex:none}}
+.asset .plus{min-height:40px;min-width:40px;padding:0;font-size:18px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px}
+.tcol table{font-size:14px}.tcol th,.tcol td{padding:6px 8px}
+tr.hl td{background:color-mix(in srgb,var(--mag) 14%,transparent);font-weight:600}
+.news{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:8px 0 22px}
+.news a{display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-decoration:none;color:var(--ink);min-height:44px}
+.news a b{color:var(--mag)}.news a span{font-size:14px;color:var(--mute)}
+.rates{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:14px}
+.rates b{font-size:clamp(22px,2.6vw,30px)!important}
+@media(max-width:600px){.objt tr:first-child{display:none}.objt tr{display:grid;border-bottom:1px solid var(--line);padding:8px 0}.objt td{border:0;padding:3px 0}}
+.objt td{white-space:normal;text-align:left;vertical-align:top}.objt th{text-align:left}
+.inv dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:6px 0 0;font-size:14px}
+.inv dt{color:var(--mute)}.inv dd{margin:0}
+.risk{display:inline-flex;gap:3px;vertical-align:middle}.risk i{width:12px;height:12px;border-radius:50%;background:var(--line)}.risk i.on{background:var(--mag)}
+.srows{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px}
+.srow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:48px;font-size:15px}
+.srow span{flex:1;min-width:110px}.srow input[type=number]{width:74px;flex:none;min-height:36px;padding:4px 8px}.srow small{color:var(--mute);font-size:13px;width:78px;flex:none;line-height:1.2}
+.srow input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--mag)}
+footer{border-top:1px solid var(--line);padding-block:18px;font-size:13px;color:var(--mute)}
+#probe{position:absolute;width:0;height:0;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){.view.on{animation:f .25s ease}@keyframes f{from{opacity:0;transform:translateY(4px)}}}
+</style>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<div id="probe"><i data-v="--ink"></i><i data-v="--mute"></i><i data-v="--line"></i><i data-v="--sea"></i><i data-v="--brown"></i><i data-v="--mag"></i><i data-v="--up"></i><i data-v="--dn"></i></div>
+<header><div class="wrap top">
+  <div class="brand"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M2 24 L9 15 L14 19 L21 8 L28 12" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="21" cy="8" r="3" fill="#d6127e"/></svg>Radar de Mercados</div>
+  <nav id="nav"><a href="#analise">Análise</a><a href="#ativos">Ativos</a><a href="#comparar">Comparar</a><a href="#simular">Simular aportes</a><a href="#investir">Investir</a><a href="#informativos">Informativos</a><a href="#biblioteca">Biblioteca</a></nav>
+</div></header>
+
+<main class="wrap">
+<!-- ANÁLISE -->
+<section class="view" id="v-analise">
+  <form class="bar" id="fSearch">
+    <input id="qSym" placeholder="Ex.: BTC, ETH, PETR4" aria-label="Ativo" autocomplete="off" style="width:180px;text-transform:uppercase">
+    <button class="pri">Analisar</button>
+    <a href="#ativos" class="btnlink">Todos os ativos</a>
+    <div class="seg" id="segPer"><button type="button" data-p="90">3M</button><button type="button" data-p="180">6M</button><button type="button" data-p="365" class="on">1A</button><button type="button" data-p="730">2A</button></div>
+    <div class="chips" id="quick"></div>
+  </form>
+  <div class="grid">
+    <div class="card">
+      <div class="demo" id="demo"></div>
+      <div class="head"><h1 id="tName">—</h1><span class="price" id="tPrice">—</span><span class="chg" id="tChg"></span></div>
+      <div class="src" id="tSrc"></div>
+      <div class="tg" id="tog">
+        <label><input type="checkbox" data-o="ema"><i class="sw" style="background:var(--up)"></i>MME 9/21</label>
+        <label><input type="checkbox" data-o="sma20" checked><i class="sw" style="background:var(--sea);height:4px"></i>MM20</label>
+        <label><input type="checkbox" data-o="sma50" checked><i class="sw" style="background:var(--brown)"></i>MM50</label>
+        <label><input type="checkbox" data-o="sma200" checked><i class="sw" style="background:var(--mag)"></i>MM200</label>
+        <label><input type="checkbox" data-o="boll"><i class="sw" style="background:var(--mute)"></i>Bollinger (20,2)</label>
+        <label><input type="checkbox" data-o="vol" checked>Volume</label>
+        <label><input type="checkbox" data-o="rsi" checked>IFR 14</label>
+        <label><input type="checkbox" data-o="macd" checked>MACD 12/26/9</label>
+        <label><input type="checkbox" data-o="sto" checked>Estocástico 14,3,3</label>
+        <label><input type="checkbox" data-o="fib" checked><i class="sw" style="background:var(--mag)"></i>Fibonacci</label>
+        <label><input type="checkbox" data-o="piv">Pivôs</label>
+        <label><input type="checkbox" data-o="sr">Suportes e resistências</label>
+        <select id="fibN" aria-label="Janela do Fibonacci" style="min-height:36px;padding:4px 8px;font-size:14px"><option value="0">Fibonacci: período todo</option><option value="120">Fibonacci: últimos 120 candles</option><option value="60">Fibonacci: últimos 60 candles</option></select>
+      </div>
+      <div class="ch" id="cMain"></div>
+      <div class="ch" id="cRsi"></div>
+      <div class="ch" id="cMacd"></div>
+      <div class="ch" id="cSto"></div>
+    </div>
+    <aside class="card">
+      <h3>Risco e retorno no período</h3>
+      <div class="kpis" id="kpis" style="margin-top:10px"></div>
+      <h3 style="margin-top:18px">Leitura dos indicadores</h3>
+      <ul class="read" id="read"></ul>
+      <p class="note">Leitura automática e educativa dos sinais técnicos. Não é recomendação de compra ou venda.</p>
+      <h3 style="margin-top:18px">Minha lista</h3>
+      <div class="wl" id="wl"></div>
+      <button type="button" id="addWl" style="margin-top:8px;width:100%">+ Adicionar ativo atual</button>
+    </aside>
+  </div>
+  <h2 style="margin:22px 0 10px">Ferramentas do trader</h2>
+  <div class="card tgrid" id="trader"></div>
+  <details class="card">
+    <summary>Fontes de dados, token e importação de CSV</summary>
+    <p>Criptomoedas vêm da API pública da Binance (par em USDT). Ações da B3 vêm da brapi.dev: PETR4, VALE3, ITUB4 e MGLU3 funcionam sem token; para os demais tickers e para o Ibovespa (^BVSP), crie um token gratuito em brapi.dev e cole abaixo (fica salvo só neste navegador); no plano gratuito o histórico é de cerca de 3 meses. Dólar e euro vêm da AwesomeAPI (até 360 dias, sem cadastro).</p>
+    <div class="row">
+      <label>Token brapi.dev<input id="tok" type="password" placeholder="opcional" style="width:260px"></label>
+      <label>Taxa livre de risco (% a.a., para o Sharpe)<input id="rf" type="number" step="0.25" value="0" style="width:140px"></label>
+      <button type="button" id="saveCfg">Salvar</button>
+    </div>
+    <p>Também dá para analisar qualquer ativo importando um CSV com colunas Data, Abertura, Máxima, Mínima, Fechamento, Volume (o formato exportado pelo Yahoo Finanças, em inglês, também é aceito).</p>
+    <input type="file" id="csv" accept=".csv,text/csv">
+  </details>
+</section>
+
+<!-- ATIVOS -->
+<section class="view" id="v-ativos">
+  <h2>Ativos disponíveis</h2>
+  <p class="src" id="atvNote"></p>
+  <div class="bar">
+    <div class="seg" id="segMkt"><button type="button" data-m="b3" class="on">Ações B3</button><button type="button" data-m="cr">Criptomoedas</button><button type="button" data-m="ix">Índices e câmbio</button></div>
+    <div class="seg" id="segB3"><button type="button" data-b="cur" class="on">Principais</button><button type="button" data-b="all">Todas as listadas</button></div>
+    <input id="qAtv" placeholder="Buscar ticker, empresa ou segmento" aria-label="Buscar ativo" style="width:min(300px,100%)">
+  </div>
+  <div class="chips" id="setores" style="margin-bottom:14px"></div>
+  <div id="atv"></div>
+</section>
+
+<!-- COMPARAR -->
+<section class="view" id="v-comparar">
+  <h2>Comparar desempenho</h2>
+  <p class="src">Todos os ativos começam em 100 no primeiro dia em comum. Abaixo, a correlação dos retornos diários.</p>
+  <form class="bar" id="fCmp">
+    <input id="qCmp" value="BTC, ETH, PETR4, VALE3" aria-label="Ativos para comparar" style="width:min(420px,100%)">
+    <select id="perCmp" aria-label="Período"><option value="180">6 meses</option><option value="365" selected>1 ano</option><option value="730">2 anos</option></select>
+    <button class="pri">Comparar</button>
+  </form>
+  <div class="card"><div class="ch" id="cCmp" style="height:400px"></div><div class="tg" id="cmpLeg"></div></div>
+  <div class="grid" style="margin-top:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div class="card scroll"><h3>Resumo</h3><table id="tCmp"></table></div>
+    <div class="card scroll"><h3>Correlação dos retornos diários</h3><table id="tCor"></table></div>
+  </div>
+</section>
+
+<!-- SIMULAR -->
+<section class="view" id="v-simular">
+  <h2>Simulador de aportes mensais</h2>
+  <p class="src">E se você tivesse investido um valor fixo todo mês nesse ativo? O cálculo usa o fechamento do primeiro pregão de cada mês, sem taxas nem impostos.</p>
+  <form class="bar" id="fSim">
+    <input id="qSim" value="BTC" aria-label="Ativo" style="width:140px;text-transform:uppercase">
+    <label class="src">Aporte mensal (moeda do ativo) <input id="aporte" type="number" value="500" min="1" style="width:120px"></label>
+    <select id="perSim" aria-label="Período"><option value="365">1 ano</option><option value="730" selected>2 anos</option></select>
+    <button class="pri">Simular</button>
+  </form>
+  <div class="grid">
+    <div class="card"><div class="ch" id="cSim" style="height:380px"></div><div class="tg"><span><i class="sw" style="background:var(--mute)"></i> Total investido</span><span><i class="sw" style="background:var(--mag)"></i> Valor da carteira</span></div></div>
+    <aside class="card"><div class="kpis" id="kSim"></div><p class="note">Resultado passado não garante resultado futuro.</p></aside>
+  </div>
+</section>
+
+<!-- INVESTIR -->
+<section class="view" id="v-investir">
+  <h2>Onde investir: opções, objetivos e simulador</h2>
+  <p class="src">Cenário de referência em 1º/12/2026. Os campos do simulador vêm preenchidos com esses valores e podem ser editados.</p>
+  <div class="kpis rates">
+    <div class="kpi"><b>13,75%</b><span>Selic ao ano, mantida pelo Copom em 04/11/2026; próxima decisão em 9/12</span></div>
+    <div class="kpi"><b>≈ 13,65%</b><span>CDI ao ano (costuma ficar 0,10 ponto abaixo da Selic)</span></div>
+    <div class="kpi"><b>≈ 5%</b><span>inflação (IPCA) esperada pelo mercado no Relatório Focus</span></div>
+    <div class="kpi"><b>IPCA + 7,7%</b><span>taxa aproximada do Tesouro IPCA+ 2032 em meados de novembro</span></div>
+  </div>
+  <h3 style="margin-top:26px">Qual escolher para cada objetivo</h3>
+  <div class="card scroll" style="margin-top:10px"><table class="stack objt" id="objTbl"></table></div>
+  <p class="note">Primeiro a reserva de emergência, depois os objetivos de prazo definido, e só então a renda variável. Indicações gerais e educativas, não personalizadas: considere seu perfil, prazos e a declaração de IR.</p>
+
+  <h3 style="margin-top:26px">Simulador comparativo</h3>
+  <div class="card" style="margin-top:10px">
+    <div class="row">
+      <label>Valor inicial (R$)<input id="iP0" type="number" value="10000" min="0" style="width:130px"></label>
+      <label>Aporte mensal (R$)<input id="iPM" type="number" value="500" min="0" style="width:120px"></label>
+      <label>Prazo (anos)<input id="iN" type="number" value="5" min="0.5" step="0.5" style="width:90px"></label>
+      <label>Selic % a.a.<input id="iSelic" type="number" value="13.75" step="0.25" style="width:100px"></label>
+      <label>CDI % a.a.<input id="iCDI" type="number" value="13.65" step="0.05" style="width:100px"></label>
+      <label>IPCA % a.a.<input id="iIPCA" type="number" value="5" step="0.1" style="width:90px"></label>
+    </div>
+    <p class="src" style="margin:14px 0 6px">Investimentos e taxas (marque para comparar; as taxas são exemplos editáveis):</p>
+    <div class="srows" id="simRows"></div>
+    <div class="ch" id="cInv" style="height:340px;margin-top:14px"></div>
+    <div class="tg" id="invLeg"></div>
+    <div class="scroll" style="margin-top:10px"><table id="simTbl"></table></div>
+    <p class="note">Valores antes do IR no gráfico; a tabela mostra o líquido no fim do prazo. *Ganho real = acima da inflação informada. O IR segue a tabela regressiva por aporte (22,5% até 180 dias, 20% até 360, 17,5% até 720, 15% acima). Inclui custódia de 0,20% a.a. do Tesouro (Tesouro Selic isento até R$ 10 mil). Não inclui IOF (só em resgates com menos de 30 dias), TR da poupança, come-cotas do fundo nem a isenção de R$ 20 mil mensais em vendas de ações. Ações e FIIs usam retorno hipotético constante; na vida real oscilam e podem dar prejuízo.</p>
+  </div>
+
+  <h3 style="margin-top:26px">Opções de investimento</h3>
+  <div class="chips" id="invCats" style="margin:10px 0 14px"></div>
+  <div class="lib" id="invList"></div>
+
+  <h3 style="margin-top:26px">Materiais, vídeos e simuladores</h3>
+  <div class="lib" id="matList" style="margin-top:10px"></div>
+  <p class="note">Regras tributárias vigentes em 2026: a MP 1.303/2025, que mudaria o IR das aplicações, perdeu a validade; continuam a tabela regressiva e a isenção de LCI, LCA, CRI, CRA e debêntures incentivadas. Desde jan/2026, dividendos acima de R$ 50 mil por mês, pagos por uma mesma empresa, têm retenção de 10% (Lei 15.270/2025).</p>
+</section>
+
+<!-- INFORMATIVOS -->
+<section class="view" id="v-informativos">
+  <h2>Informativos do mercado financeiro</h2>
+  <p class="src">Onde acompanhar notícias, dados oficiais, cotações e o calendário econômico. Os links abrem em nova aba; alguns veículos têm conteúdo para assinantes.</p>
+  <div id="newsList"></div>
+</section>
+
+<!-- BIBLIOTECA -->
+<section class="view" id="v-biblioteca">
+  <h2>Biblioteca: livros, artigos e vídeos</h2>
+  <p class="src">Uma trilha do básico ao avançado: fundamentos de valuation, análise técnica, risco e carteira, comportamento do investidor e criptoativos.</p>
+  <div class="bar"><input id="qLib" placeholder="Buscar título ou autor" aria-label="Buscar" style="width:240px"><div class="chips" id="libTags"></div></div>
+  <div class="lib" id="lib"></div>
+</section>
+</main>
+<footer><div class="wrap">Ferramenta educacional. Dados de terceiros podem ter atraso ou falhas. Nada aqui é recomendação de investimento.</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('radar:'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('radar:'+k,JSON.stringify(v))}catch(e){}}};
+const LW=window.LightweightCharts;
+const QUICK=['IBOV','DOLAR','EURO','BTC','ETH','SOL','PETR4','VALE3','ITUB4','MGLU3'];
+const SPECIAL={IBOV:{k:'brapi',api:'^BVSP',n:'Ibovespa',cur:'PTS'},DOLAR:{k:'awe',api:'USD-BRL',n:'Dólar comercial (USD/BRL)',cur:'FX'},EURO:{k:'awe',api:'EUR-BRL',n:'Euro (EUR/BRL)',cur:'FX'}};
+const ALIAS={'^BVSP':'IBOV','BVSP':'IBOV','IBOVESPA':'IBOV','USDBRL':'DOLAR','USD':'DOLAR','DÓLAR':'DOLAR','EURBRL':'EURO','EUR':'EURO'};
+const isB3=s=>!SPECIAL[s]&&/\d{1,2}F?$/.test(s);
+const fmtN=(v,d=2)=>v==null||!isFinite(v)?'—':v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pa=v=>v==null||!isFinite(v)?'—':fmtN(v*100,1)+'%';
+const pct=v=>v==null||!isFinite(v)?'—':(v>0?'+':'')+fmtN(v*100,1)+'%';
+const dec=v=>{v=Math.abs(v);return !v||v>=1?2:v>=.01?4:v>=.0001?6:8};
+const money=(v,cur)=>cur==='PTS'?fmtN(v,0)+' pts':cur==='FX'?'R$ '+fmtN(v,4):(cur==='BRL'?'R$ ':'US$ ')+fmtN(v,dec(v));
+
+function col(){const o={};$$('#probe i').forEach(i=>{i.style.color=`var(${i.dataset.v})`;o[i.dataset.v.slice(2)]=getComputedStyle(i).color});return o}
+
+/* ---------- dados ---------- */
+const cache=new Map();
+function hash(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
+function demo(sym,days){let seed=hash(sym);const rnd=()=>((seed=Math.imul(seed^seed>>>15,2246822507)^Math.imul(seed^seed>>>13,3266489909))>>>0)/4294967296;
+  const sp=SPECIAL[sym],crypto=!sp&&!isB3(sym),vol=sp?(sp.cur==='FX'?.14:.2):crypto?.65:.32,mu=.08,dt=1/(crypto?365:252);let p=sp?(sym==='IBOV'?130000:sym==='DOLAR'?5.4:6.2):crypto?(sym==='BTC'?60000:50+rnd()*300):10+rnd()*40;
+  const out=[];const now=new Date();now.setUTCHours(0,0,0,0);
+  for(let i=days;i>=0;i--){const d=new Date(now-i*864e5);if(!crypto&&(d.getUTCDay()%6===0))continue;
+    const g=Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(2*Math.PI*rnd());const o=p;p=p*Math.exp((mu-vol*vol/2)*dt+vol*Math.sqrt(dt)*g);
+    const hi=Math.max(o,p)*(1+rnd()*vol*.03),lo=Math.min(o,p)*(1-rnd()*vol*.03);out.push({time:d/1000,open:o,high:hi,low:lo,close:p,volume:(.5+rnd())*1e6})}
+  return out}
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function load(sym,days){
+  const key=sym+'|'+days;if(cache.has(key))return cache.get(key);let res;
+  const sp=SPECIAL[sym];
+  try{
+    if(sp&&sp.k==='awe'){const j=await getJSON(`https://economia.awesomeapi.com.br/json/daily/${sp.api}/${Math.min(days,360)}`);
+      if(!Array.isArray(j)||!j.length)throw new Error('sem dados');
+      const bars=dedupe(j.map(x=>{const c=+x.bid,o=c-(+x.varBid||0);return {time:Math.floor(+x.timestamp/86400)*86400,open:o,high:Math.max(+x.high,o,c),low:Math.min(+x.low,o,c),close:c,volume:0}}).filter(b=>isFinite(b.close)&&b.close>0));
+      res={sym,name:sp.n,cur:'FX',bars,src:'AwesomeAPI (cotação comercial, compra)',live:true,ppy:252};
+    }else if(isB3(sym)||sp){const api=sp?sp.api:sym;const rg=days<=90?'3mo':days<=180?'6mo':days<=365?'1y':'2y';const tok=store.get('tok','');
+      const j=await getJSON(`https://brapi.dev/api/quote/${encodeURIComponent(api)}?range=${rg}&interval=1d${tok?'&token='+encodeURIComponent(tok):''}`);
+      const r=j.results&&j.results[0];if(!r||!r.historicalDataPrice)throw new Error('sem dados');
+      const bars=r.historicalDataPrice.filter(b=>b.close!=null&&b.open!=null).map(b=>({time:Math.floor(b.date/86400)*86400,open:+b.open,high:+b.high,low:+b.low,close:+b.close,volume:+b.volume||0})).sort((a,b)=>a.time-b.time);
+      res={sym,name:sp?sp.n:((B3MAP[sym]&&B3MAP[sym].n+' ('+sym+')')||r.longName||r.shortName||sym),cur:sp?sp.cur:(r.currency||'BRL'),bars:dedupe(bars),src:'brapi.dev (B3)',live:true,ppy:252};
+    }else{const j=await getJSON(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}USDT&interval=1d&limit=${Math.min(days,1000)}`);
+      if(!Array.isArray(j)||!j.length)throw new Error('sem dados');
+      res={sym,name:(CRMAP[sym]?CRMAP[sym].n+' ('+sym+')':sym)+' / USDT',cur:'USD',bars:j.map(k=>({time:k[0]/1000,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]})),src:'Binance (par USDT)',live:true,ppy:365}}
+  }catch(e){res={sym,name:sp?sp.n:sym,cur:sp?sp.cur:isB3(sym)?'BRL':'USD',bars:demo(sym,days),src:'dados simulados',live:false,err:e.message,ppy:isB3(sym)||sp?252:365}}
+  cache.set(key,res);return res}
+function dedupe(b){const m=new Map();b.forEach(x=>m.set(x.time,x));return [...m.values()].sort((a,c)=>a.time-c.time)}
+
+/* ---------- indicadores ---------- */
+const sma=(a,n)=>a.map((_,i)=>{if(i<n-1)return null;const w=a.slice(i-n+1,i+1);return w.some(v=>v==null)?null:w.reduce((s,v)=>s+v,0)/n});
+function ema(a,n){const k=2/(n+1);let e=null;return a.map((v,i)=>{if(v==null)return null;e=e==null?v:v*k+e*(1-k);return e})}
+function rsi(c,n=14){const out=Array(c.length).fill(null);let g=0,l=0;for(let i=1;i<c.length;i++){const d=c[i]-c[i-1];const up=Math.max(d,0),dn=Math.max(-d,0);
+  if(i<=n){g+=up;l+=dn;if(i===n){g/=n;l/=n;out[i]=l===0?100:100-100/(1+g/l)}}else{g=(g*(n-1)+up)/n;l=(l*(n-1)+dn)/n;out[i]=l===0?100:100-100/(1+g/l)}}return out}
+function macd(c){const e12=ema(c,12),e26=ema(c,26);const m=c.map((_,i)=>i<25?null:e12[i]-e26[i]);const s=ema(m,9).map((v,i)=>i<33?null:v);return {m,s,h:m.map((v,i)=>v==null||s[i]==null?null:v-s[i])}}
+function boll(c,n=20,k=2){const mid=sma(c,n);return mid.map((m,i)=>{if(m==null)return null;const w=c.slice(i-n+1,i+1);const sd=Math.sqrt(w.reduce((s,v)=>s+(v-m)**2,0)/n);return {u:m+k*sd,l:m-k*sd,m}})}
+function stats(bars,ppy,rf){const c=bars.map(b=>b.close);const r=[];for(let i=1;i<c.length;i++)r.push(Math.log(c[i]/c[i-1]));
+  const mean=r.reduce((s,v)=>s+v,0)/r.length;const sd=Math.sqrt(r.reduce((s,v)=>s+(v-mean)**2,0)/(r.length-1));
+  let peak=c[0],dd=0;c.forEach(v=>{peak=Math.max(peak,v);dd=Math.min(dd,v/peak-1)});
+  const yrs=(bars.at(-1).time-bars[0].time)/31557600;const tot=c.at(-1)/c[0]-1;const vol=sd*Math.sqrt(ppy);const annR=mean*ppy;
+  return {tot,cagr:yrs>.9?Math.pow(1+tot,1/yrs)-1:null,vol,dd,sharpe:vol?(annR-Math.log(1+rf))/vol:null,r}}
+
+/* ---------- gráficos ---------- */
+function mk(el,pd=null){const C=col();return LW.createChart(el,{autoSize:true,layout:{background:{type:'solid',color:'transparent'},textColor:C.mute,fontFamily:'Overpass, sans-serif'},
+  grid:{vertLines:{color:C.line},horzLines:{color:C.line}},rightPriceScale:{borderVisible:false},timeScale:{borderVisible:false,timeVisible:false},crosshair:{mode:0},localization:{locale:'pt-BR',priceFormatter:v=>pd!=null?fmtN(v,pd):Math.abs(v)>=1e6?fmtN(v/1e6,1)+' mi':fmtN(v,dec(v))}})}
+const series=(bars,vals)=>bars.map((b,i)=>vals[i]==null?{time:b.time}:{time:b.time,value:vals[i]});
+let charts=[],cur=null,PD=null;
+function opts(){const o={};$$('#tog input').forEach(i=>o[i.dataset.o]=i.checked);return o}
+function drawAnalysis(){
+  charts.forEach(c=>c.remove());charts=[];if(!cur||!LW)return;
+  const C=col(),b=cur.bars,c=b.map(x=>x.close),o=opts();
+  PD=cur.cur==='FX'?4:cur.cur==='PTS'?0:null;const main=mk($('#cMain'),PD);charts.push(main);
+  const cs=main.addCandlestickSeries({upColor:C.up,downColor:C.dn,wickUpColor:C.up,wickDownColor:C.dn,borderVisible:false});cs.setData(b);
+  if(o.vol){const v=main.addHistogramSeries({priceScaleId:'v',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
+    main.priceScale('v').applyOptions({scaleMargins:{top:.82,bottom:0}});v.setData(b.map(x=>({time:x.time,value:x.volume,color:(x.close>=x.open?C.up:C.dn).replace('rgb','rgba').replace(')',',.3)')})))}
+  const line=(vals,color,w=2,st=0)=>{const s=main.addLineSeries({color,lineWidth:w,lineStyle:st,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});s.setData(series(b,vals))};
+  if(o.sma20)line(sma(c,20),C.sea,3);if(o.sma50)line(sma(c,50),C.brown);if(o.sma200)line(sma(c,200),C.mag);
+  if(o.ema){const e9=ema(c,9).map((v,i)=>i<8?null:v),e21=ema(c,21).map((v,i)=>i<20?null:v);line(e9,C.up,1);line(e21,C.dn,1)}
+  const pl=(p,t,color,st=2,w=1)=>cs.createPriceLine({price:p,color,lineWidth:w,lineStyle:st,axisLabelVisible:true,title:t});
+  if(o.fib){const F=fib(b,+$('#fibN').value||0);F.lv.forEach(l=>pl(l.p,l.t,l.r===.618||l.r===.5?C.mag:l.ext?C.sea:C.brown,l.ext?1:2,l.r===.618?2:1))}
+  if(o.piv)pivots(b.at(-1)).forEach(([n,v])=>pl(v,n,n==='P'?C.ink:n[0]==='R'?C.dn:C.up,3));
+  if(o.sr){const sr=srLevels(b,atr(b).at(-1));sr.res.forEach(x=>pl(x.p,'Resist.',C.dn,0));sr.sup.forEach(x=>pl(x.p,'Suporte',C.up,0))}
+  if(o.boll){const bb=boll(c);line(bb.map(x=>x&&x.u),C.mute,1,2);line(bb.map(x=>x&&x.l),C.mute,1,2)}
+  const subs=[];
+  $('#cRsi').style.display=o.rsi?'':'none';$('#cMacd').style.display=o.macd?'':'none';$('#cSto').style.display=o.sto?'':'none';
+  if(o.rsi){const ch=mk($('#cRsi'),0);charts.push(ch);subs.push(ch);const s=ch.addLineSeries({color:C.brown,lineWidth:2,priceLineVisible:false});s.setData(series(b,rsi(c)));
+    [70,30].forEach(p=>s.createPriceLine({price:p,color:C.mute,lineStyle:2,lineWidth:1,axisLabelVisible:true}))}
+  if(o.macd){const ch=mk($('#cMacd'));charts.push(ch);subs.push(ch);const m=macd(c);
+    const h=ch.addHistogramSeries({priceLineVisible:false,lastValueVisible:false});h.setData(b.map((x,i)=>m.h[i]==null?{time:x.time}:{time:x.time,value:m.h[i],color:m.h[i]>=0?C.up:C.dn}));
+    const a=ch.addLineSeries({color:C.ink,lineWidth:2,priceLineVisible:false});a.setData(series(b,m.m));
+    const s=ch.addLineSeries({color:C.mag,lineWidth:1,priceLineVisible:false});s.setData(series(b,m.s))}
+  if(o.sto){const ch=mk($('#cSto'),0);charts.push(ch);subs.push(ch);const so=stoch(b);
+    const k=ch.addLineSeries({color:C.ink,lineWidth:2,priceLineVisible:false});k.setData(series(b,so.k));
+    ch.addLineSeries({color:C.mag,lineWidth:1,priceLineVisible:false}).setData(series(b,so.d));[80,20].forEach(p=>k.createPriceLine({price:p,color:C.mute,lineStyle:2,lineWidth:1,axisLabelVisible:true}))}
+  main.timeScale().fitContent();
+  main.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r)subs.forEach(s=>s.timeScale().setVisibleLogicalRange(r))});
+  subs.forEach(s=>s.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r)main.timeScale().setVisibleLogicalRange(r)}));
+}
+function panel(){
+  const b=cur.bars,c=b.map(x=>x.close),last=c.at(-1),prev=c.at(-2),rf=(+store.get('rf',0)||0)/100;const st=stats(b,cur.ppy,rf);
+  $('#tName').textContent=cur.name;$('#tPrice').textContent=money(last,cur.cur);
+  const d=last/prev-1;const ch=$('#tChg');ch.textContent=pct(d)+' no dia';ch.className='chg '+(d>=0?'pos':'neg');
+  $('#tSrc').textContent=`Fonte: ${cur.src} · último candle ${new Date(b.at(-1).time*1000).toLocaleDateString('pt-BR',{timeZone:'UTC'})} · ${b.length} pregões`;
+  const dm=$('#demo');dm.style.display=cur.live?'none':'block';dm.textContent=cur.live?'':`Não foi possível buscar cotações reais aqui (${cur.err}). ${/40[13]/.test(cur.err||'')?'Esse ativo exige o token gratuito da brapi.dev (cole em “Fontes de dados”). ':''}Os números abaixo são simulados para demonstrar a ferramenta. Abra o arquivo HTML no seu navegador para dados ao vivo, ou importe um CSV.`;
+  const K=[['Retorno no período',pct(st.tot),st.tot],['Retorno anualizado',pct(st.cagr),st.cagr],['Volatilidade anual',pa(st.vol)],['Queda máxima',pct(st.dd),st.dd],['Índice de Sharpe',fmtN(st.sharpe,2),st.sharpe],['Máxima do período',money(Math.max(...b.map(x=>x.high)),cur.cur)],['Mínima do período',money(Math.min(...b.map(x=>x.low)),cur.cur)]];
+  $('#kpis').innerHTML=K.map(([l,v,s])=>`<div class="kpi"><b class="${s==null?'':s>=0?'pos':'neg'}">${esc(v)}</b><span>${l}</span></div>`).join('');
+  const s50=sma(c,50),s200=sma(c,200),r=rsi(c),m=macd(c),bb=boll(c),R=[],up='var(--up)',dn='var(--dn)',nt='var(--mute)';
+  if(s200.at(-1)!=null){const dist=last/s200.at(-1)-1;R.push([`Preço ${dist>=0?'acima':'abaixo'} da MM200 (${pct(dist)}): tendência primária ${dist>=0?'de alta':'de baixa'}.`,dist>=0?up:dn])}
+  else R.push(['Histórico curto para a MM200; escolha 1A ou 2A.',nt]);
+  if(s50.at(-1)!=null&&s200.at(-1)!=null){let cross=null;for(let i=c.length-1;i>c.length-21&&i>0;i--){if(s50[i-1]==null||s200[i-1]==null)break;
+    if(s50[i-1]<s200[i-1]&&s50[i]>=s200[i]){cross='alta';break}if(s50[i-1]>s200[i-1]&&s50[i]<=s200[i]){cross='baixa';break}}
+    if(cross)R.push([cross==='alta'?'Cruzamento de alta recente (MM50 cruzou acima da MM200, o “golden cross”).':'Cruzamento de baixa recente (MM50 cruzou abaixo da MM200, o “death cross”).',cross==='alta'?up:dn])}
+  const T=traderCard();
+  R.push([`Preço mais próximo do ${T.near.t.replace('Fib','Fibonacci')} (${esc(money(T.near.p,cur.cur))}), num movimento de ${T.F.up?'alta':'baixa'}.`,T.near.r>=.5&&T.near.r<=.618?'var(--mag)':nt]);
+  if(T.adv!=null)R.push([`ADX em ${fmtN(T.adv,0)}: ${T.adv>=25?'tendência forte':T.adv>=20?'tendência ganhando força':'sem tendência definida'}, com ${T.pdi>T.mdi?'compradores':'vendedores'} no comando.`,T.adv<20?nt:T.pdi>T.mdi?up:dn]);
+  const rv=r.at(-1);if(rv!=null)R.push([`IFR em ${fmtN(rv,0)}: ${rv>=70?'zona de sobrecompra; o movimento pode estar esticado.':rv<=30?'zona de sobrevenda; vendedores podem estar exaustos.':'zona neutra (entre 30 e 70).'}`,rv>=70?dn:rv<=30?up:nt]);
+  const h=m.h,hl=h.at(-1),hp=h.at(-2);if(hl!=null&&hp!=null)R.push([hp<0&&hl>=0?'MACD acabou de cruzar acima da linha de sinal: momento comprador.':hp>0&&hl<=0?'MACD acabou de cruzar abaixo da linha de sinal: momento vendedor.':`Histograma do MACD ${hl>=0?'positivo':'negativo'} e ${Math.abs(hl)>Math.abs(hp)?'ganhando':'perdendo'} força.`,hl>=0?up:dn]);
+  const bl=bb.at(-1);if(bl){const pb=(last-bl.l)/(bl.u-bl.l);R.push([`Preço em ${fmtN(pb*100,0)}% da faixa de Bollinger${pb>1?' (rompeu a banda superior)':pb<0?' (rompeu a banda inferior)':''}.`,pb>1?dn:pb<0?up:nt])}
+  R.push([`Volatilidade anual de ${pa(st.vol)}: ${st.vol>.6?(cur.ppy===365?'muito alta, típica de cripto.':'muito alta para uma ação; o papel oscila como um ativo especulativo.'):st.vol>.35?'alta.':st.vol>.2?'moderada.':'baixa.'}`,nt]);
+  $('#read').innerHTML=R.map(([t,c])=>`<li style="--c:${c}">${esc(t)}</li>`).join('');
+}
+let per=365;
+async function analyze(sym){sym=(sym||'').trim().toUpperCase().replace(/USDT$/,'');sym=ALIAS[sym]||sym;if(!sym)return;$('#qSym').value=sym;$('#tName').textContent=sym+'…';
+  cur=await load(sym,per);store.set('last',sym);drawAnalysis();panel()}
+function renderWl(){const wl=store.get('wl',['BTC','ETH','PETR4','VALE3']);
+  $('#wl').innerHTML=wl.length?wl.map(s=>`<div><button type="button" data-go="${esc(s)}">${esc(s)}</button><button type="button" data-rm="${esc(s)}" aria-label="Remover ${esc(s)}">×</button></div>`).join(''):'<span class="src">Lista vazia.</span>';
+  store.set('wl',wl)}
+
+/* ---------- ferramentas do trader ---------- */
+function atr(b,n=14){const out=Array(b.length).fill(null);let a=null;for(let i=1;i<b.length;i++){const tr=Math.max(b[i].high-b[i].low,Math.abs(b[i].high-b[i-1].close),Math.abs(b[i].low-b[i-1].close));
+  if(i<n){a=(a||0)+tr;continue}if(i===n){a=(a+tr)/n}else a=(a*(n-1)+tr)/n;out[i]=a}return out}
+function adx(b,n=14){const L=b.length,out=Array(L).fill(null),pd=Array(L).fill(null),md=Array(L).fill(null);let tr=0,p=0,m=0,ad=null,dxs=[];
+  for(let i=1;i<L;i++){const up=b[i].high-b[i-1].high,dn=b[i-1].low-b[i].low;const P=up>dn&&up>0?up:0,M=dn>up&&dn>0?dn:0;
+    const T=Math.max(b[i].high-b[i].low,Math.abs(b[i].high-b[i-1].close),Math.abs(b[i].low-b[i-1].close));
+    if(i<=n){tr+=T;p+=P;m+=M;if(i<n)continue}else{tr=tr-tr/n+T;p=p-p/n+P;m=m-m/n+M}
+    const pdi=tr?100*p/tr:0,mdi=tr?100*m/tr:0;pd[i]=pdi;md[i]=mdi;const dx=pdi+mdi?100*Math.abs(pdi-mdi)/(pdi+mdi):0;
+    if(ad==null){dxs.push(dx);if(dxs.length===n)ad=dxs.reduce((s,v)=>s+v,0)/n}else ad=(ad*(n-1)+dx)/n;out[i]=ad}
+  return {adx:out,pdi:pd,mdi:md}}
+function stoch(b,k=14,sm=3,d=3){const raw=b.map((_,i)=>{if(i<k-1)return null;const w=b.slice(i-k+1,i+1);const hh=Math.max(...w.map(x=>x.high)),ll=Math.min(...w.map(x=>x.low));return hh===ll?50:(b[i].close-ll)/(hh-ll)*100});
+  const K=sma(raw,sm);return {k:K,d:sma(K,d)}}
+const FIBR=[0,.236,.382,.5,.618,.786,1],FIBE=[1.272,1.618];
+function fib(b,n){const w=n?b.slice(-n):b;let hi=0,lo=0;w.forEach((x,i)=>{if(x.high>w[hi].high)hi=i;if(x.low<w[lo].low)lo=i});
+  const H=w[hi].high,Lo=w[lo].low,R=H-Lo,up=lo<hi;// up: fundo antes do topo
+  const lv=FIBR.map(r=>({r,p:up?H-R*r:Lo+R*r,t:'Fib '+fmtN(r*100,1)+'%'}));
+  FIBE.forEach(e=>lv.push({r:e,p:up?Lo+R*e:H-R*e,t:'Ext '+fmtN(e*100,1)+'%',ext:1}));
+  return {up,H,L:Lo,lv,from:w[up?lo:hi].time,to:w[up?hi:lo].time}}
+function pivots(x){const P=(x.high+x.low+x.close)/3,R=x.high-x.low;return [['R3',x.high+2*(P-x.low)],['R2',P+R],['R1',2*P-x.low],['P',P],['S1',2*P-x.high],['S2',P-R],['S3',x.low-2*(x.high-P)]]}
+function srLevels(b,at){const w=3,pts=[];for(let i=w;i<b.length-w;i++){const s=b.slice(i-w,i+w+1);
+    if(b[i].high===Math.max(...s.map(x=>x.high)))pts.push(b[i].high);if(b[i].low===Math.min(...s.map(x=>x.low)))pts.push(b[i].low)}
+  const tol=Math.max(at||0,b.at(-1).close*.01)*.6;pts.sort((a,c)=>a-c);const cl=[];
+  pts.forEach(p=>{const c=cl.at(-1);if(c&&p-c.max<=tol){c.v.push(p);c.max=p}else cl.push({v:[p],max:p})});
+  const last=b.at(-1).close;const L=cl.filter(c=>c.v.length>=2).map(c=>({p:c.v.reduce((s,v)=>s+v,0)/c.v.length,n:c.v.length}));
+  return {res:L.filter(x=>x.p>last).sort((a,c)=>a.p-c.p).slice(0,3),sup:L.filter(x=>x.p<=last).sort((a,c)=>c.p-a.p).slice(0,3)}}
+function candlePat(b){const [a,c]=[b.at(-2),b.at(-1)];if(!a||!c)return null;const body=Math.abs(c.close-c.open),rng=c.high-c.low||1e-9,up=c.high-Math.max(c.open,c.close),lo=Math.min(c.open,c.close)-c.low;
+  if(a.close<a.open&&c.close>c.open&&c.close>=a.open&&c.open<=a.close)return ['Engolfo de alta','possível reversão para cima',1];
+  if(a.close>a.open&&c.close<c.open&&c.open>=a.close&&c.close<=a.open)return ['Engolfo de baixa','possível reversão para baixo',-1];
+  if(body/rng<.1)return ['Doji','indecisão entre compradores e vendedores',0];
+  if(lo>=2*body&&up<=body*.5)return ['Martelo','rejeição de preços mais baixos',1];
+  if(up>=2*body&&lo<=body*.5)return ['Estrela cadente','rejeição de preços mais altos',-1];
+  return ['Sem padrão relevante','o último candle não forma um padrão clássico',0]}
+function traderCard(){
+  const b=cur.bars,last=b.at(-1).close,at=atr(b).at(-1),ad=adx(b),st=stoch(b),cp=candlePat(b),fn=+$('#fibN').value||0,F=fib(b,fn),sr=srLevels(b,at),pv=pivots(b.at(-1));
+  const P=v=>money(v,cur.cur),dist=v=>pct(v/last-1);
+  const near=F.lv.filter(l=>!l.ext).reduce((m,l)=>Math.abs(l.p-last)<Math.abs(m.p-last)?l:m);
+  const dt=t=>new Date(t*1000).toLocaleDateString('pt-BR',{timeZone:'UTC'});
+  const adv=ad.adx.at(-1),pdi=ad.pdi.at(-1),mdi=ad.mdi.at(-1),k=st.k.at(-1),d=st.d.at(-1);
+  $('#trader').innerHTML=`<div class="tcol"><h3>Fibonacci</h3><p class="src">${F.up?'Movimento de alta':'Movimento de baixa'} de ${esc(P(F.up?F.L:F.H))} (${dt(F.from)}) a ${esc(P(F.up?F.H:F.L))} (${dt(F.to)}). ${F.up?'Retrações medidas a partir do topo; extensões projetam alvos acima.':'Retrações medidas a partir do fundo; extensões projetam alvos abaixo.'}</p>
+    <table><tr><th>Nível</th><th>Preço</th><th>Distância</th></tr>${F.lv.map(l=>`<tr${l===near?' class="hl"':''}><td>${esc(l.t)}${l.r===.618?' ★':''}</td><td>${esc(P(l.p))}</td><td>${dist(l.p)}</td></tr>`).join('')}</table>
+    <p class="note">★ 61,8% é a “razão áurea”; a faixa entre 50% e 61,8% é a zona de retração mais observada. Destacado: nível mais próximo do preço.</p></div>
+  <div class="tcol"><h3>Pontos de pivô</h3><p class="src">Pivô clássico calculado com máxima, mínima e fechamento do último pregão (${dt(b.at(-1).time)}), usado como referência para o próximo.</p>
+    <table><tr><th>Nível</th><th>Preço</th><th>Distância</th></tr>${pv.map(([n,v])=>`<tr${n==='P'?' class="hl"':''}><td>${n}</td><td>${esc(P(v))}</td><td>${dist(v)}</td></tr>`).join('')}</table>
+    <h3 style="margin-top:14px">Suportes e resistências</h3><p class="src">Topos e fundos locais que se repetiram ao menos duas vezes no período.</p>
+    <table><tr><th>Tipo</th><th>Preço</th><th>Toques</th></tr>${sr.res.slice().reverse().map(x=>`<tr><td class="neg">Resistência</td><td>${esc(P(x.p))}</td><td>${x.n}</td></tr>`).join('')}${sr.sup.map(x=>`<tr><td class="pos">Suporte</td><td>${esc(P(x.p))}</td><td>${x.n}</td></tr>`).join('')||''}${!sr.res.length&&!sr.sup.length?'<tr><td colspan="3">Nenhum nível testado duas vezes.</td></tr>':''}</table></div>
+  <div class="tcol"><h3>Força, momento e risco</h3><div class="kpis">
+    <div class="kpi"><b>${fmtN(adv,0)}</b><span>ADX 14: ${adv>=25?'tendência forte':adv>=20?'tendência em formação':'mercado lateral'} (${pdi>mdi?'+DI acima, compradores':'−DI acima, vendedores'})</span></div>
+    <div class="kpi"><b class="${k>=80?'neg':k<=20?'pos':''}">${fmtN(k,0)} / ${fmtN(d,0)}</b><span>Estocástico %K/%D: ${k>=80?'sobrecompra':k<=20?'sobrevenda':'neutro'}${k>d?', %K acima de %D':', %K abaixo de %D'}</span></div>
+    <div class="kpi"><b>${esc(P(at))}</b><span>ATR 14: amplitude média diária (${pct(at/last)} do preço)</span></div>
+    <div class="kpi"><b>${esc(P(last-2*at))}</b><span>Stop técnico de referência (preço − 2×ATR)</span></div></div>
+    <h3 style="margin-top:14px">Último candle</h3><p><b class="${cp[2]>0?'pos':cp[2]<0?'neg':''}">${esc(cp[0])}</b>: ${esc(cp[1])}. Padrões de um candle só valem com confirmação no pregão seguinte.</p></div>`;
+  return {F,near,adv,pdi,mdi,k,sr,cp}
+}
+/* ---------- informativos ---------- */
+const NEWS=[
+['Notícias do mercado brasileiro',[
+ ['Valor Econômico — Finanças','https://valor.globo.com/financas/','Principal jornal de economia do país (assinatura)'],
+ ['InfoMoney — Mercados','https://www.infomoney.com.br/mercados/','Cobertura em tempo real da bolsa, câmbio e juros'],
+ ['Bloomberg Línea Brasil','https://www.bloomberglinea.com.br/','Mercados, empresas e economia da América Latina'],
+ ['E-Investidor (Estadão)','https://einvestidor.estadao.com.br/','Investimentos para pessoa física'],
+ ['Exame Invest','https://exame.com/invest/','Mercados, empresas e finanças pessoais'],
+ ['Money Times','https://www.moneytimes.com.br/','Notícias rápidas de bolsa e empresas'],
+ ['Folha — Mercado','https://www1.folha.uol.com.br/mercado/','Economia e mercado (parte do conteúdo para assinantes)'],
+ ['CNN Brasil — Economia','https://www.cnnbrasil.com.br/economia/','Economia e macro em linguagem acessível']]],
+['Mercado internacional',[
+ ['Reuters — Markets','https://www.reuters.com/markets/','Agência de notícias com cobertura global de mercados'],
+ ['Bloomberg — Markets','https://www.bloomberg.com/markets','Mercados globais (assinatura)'],
+ ['Financial Times — Markets','https://www.ft.com/markets','Mercados e economia global (assinatura)'],
+ ['Yahoo Finance','https://finance.yahoo.com/','Cotações, gráficos e notícias de ativos do mundo todo']]],
+['Fontes oficiais e dados',[
+ ['B3 — a bolsa do Brasil','https://www.b3.com.br/','Índices, regras de negociação, notícias e dados de mercado'],
+ ['CVM — documentos das companhias (RAD)','https://www.rad.cvm.gov.br/ENET/frmConsultaExternaCVM.aspx','Fatos relevantes, ITR, DFP e comunicados oficiais'],
+ ['CVM — Comissão de Valores Mobiliários','https://www.gov.br/cvm/pt-br','Regulador do mercado de capitais'],
+ ['Banco Central — Relatório Focus','https://www.bcb.gov.br/publicacoes/focus','Expectativas do mercado para Selic, IPCA, PIB e câmbio (toda segunda)'],
+ ['Banco Central — Copom','https://www.bcb.gov.br/controleinflacao/copom','Decisões e atas sobre a taxa Selic'],
+ ['Tesouro Direto','https://www.tesourodireto.com.br/','Taxas e preços dos títulos públicos'],
+ ['IBGE — Indicadores','https://www.ibge.gov.br/indicadores','IPCA, PIB, desemprego e outros dados oficiais']]],
+['Cotações, gráficos e análise',[
+ ['TradingView','https://br.tradingview.com/','Gráficos profissionais com Fibonacci e centenas de indicadores'],
+ ['Investing.com Brasil','https://br.investing.com/','Cotações de ações, índices, moedas e commodities'],
+ ['Calendário econômico (Investing)','https://br.investing.com/economic-calendar/','Agenda de divulgações que movem o mercado'],
+ ['Status Invest','https://statusinvest.com.br/','Indicadores fundamentalistas e dividendos de ações e FIIs'],
+ ['Fundamentus','https://www.fundamentus.com.br/','Tabela de indicadores fundamentalistas das empresas da B3']]],
+['Criptomoedas',[
+ ['CoinDesk','https://www.coindesk.com/','Principal veículo de notícias de cripto'],
+ ['Cointelegraph Brasil','https://br.cointelegraph.com/','Notícias de cripto em português'],
+ ['Livecoins','https://livecoins.com.br/','Notícias de Bitcoin e cripto no Brasil'],
+ ['CoinMarketCap','https://coinmarketcap.com/','Ranking, preços e capitalização de criptomoedas'],
+ ['CoinGecko','https://www.coingecko.com/pt','Preços, volumes e dados on-chain']]]];
+function renderNews(){$('#newsList').innerHTML=NEWS.map(([g,L])=>`<h3>${esc(g)}</h3><div class="news">${L.map(([t,u,d])=>`<a href="${esc(u)}" target="_blank" rel="noopener"><b>${esc(t)}</b><span>${esc(d)}</span></a>`).join('')}</div>`).join('')}
+
+/* ---------- investir ---------- */
+// [nome, categoria, descrição, rendimento, risco 1-5, liquidez, IR, garantia, bom para]
+const INV=[
+['Tesouro Selic','Renda fixa pública','Título do governo federal que acompanha a taxa Selic. O preço quase não oscila, então dá para resgatar a qualquer dia útil sem perder rendimento. É a referência de baixo risco do país.','100% da Selic + pequeno prêmio',1,'Diária (D+0 em dias úteis)','Tabela regressiva (22,5% a 15%)','Tesouro Nacional','Reserva de emergência e dinheiro que pode ser usado a qualquer hora'],
+['Tesouro Reserva','Renda fixa pública','Título novo do Tesouro, também atrelado à Selic e vendido a partir de cerca de R$ 1, pensado para a reserva de emergência. Confira regras e prazos no site do Tesouro Direto antes de aplicar.','Selic',1,'Diária','Tabela regressiva','Tesouro Nacional','Quem está começando e quer guardar pouco por vez'],
+['Tesouro Prefixado','Renda fixa pública','Você trava a taxa no dia da compra (por exemplo, 14,9% ao ano) e sabe exatamente quanto receberá no vencimento. Se vender antes, recebe o preço de mercado, que pode ser maior ou menor.','Taxa fixa definida na compra',2,'Diária, mas a preço de mercado','Tabela regressiva','Tesouro Nacional','Objetivos com data marcada, quando se espera queda de juros'],
+['Tesouro IPCA+','Renda fixa pública','Paga a inflação (IPCA) mais uma taxa real fixa. Protege o poder de compra no longo prazo. Oscila bastante se vendido antes do vencimento.','IPCA + taxa real',2,'Diária, a preço de mercado','Tabela regressiva','Tesouro Nacional','Aposentadoria e objetivos de longo prazo'],
+['Tesouro RendA+ e Educa+','Renda fixa pública','Títulos atrelados ao IPCA que, em vez de pagar tudo no fim, devolvem o dinheiro em 240 parcelas mensais (RendA+, para aposentadoria) ou 60 parcelas (Educa+, para a faculdade dos filhos).','IPCA + taxa real',2,'Diária, a preço de mercado (taxa de resgate antecipado)','Tabela regressiva','Tesouro Nacional','Complemento de aposentadoria; educação dos filhos'],
+['CDB','Renda fixa privada','Empréstimo a um banco. Os mais comuns pagam um percentual do CDI (ex.: 110% do CDI). Bancos menores pagam mais porque têm mais risco, mas o FGC cobre até R$ 250 mil por CPF e por instituição.','% do CDI, prefixado ou IPCA+',2,'Diária ou só no vencimento (depende do título)','Tabela regressiva','FGC (até R$ 250 mil)','Reserva (se tiver liquidez diária) e médio prazo'],
+['LCI e LCA','Renda fixa privada','Letras de crédito imobiliário e do agronegócio, emitidas por bancos. São isentas de IR para pessoa física, por isso pagam um % menor do CDI, que muitas vezes rende mais que um CDB depois do imposto. Prazo mínimo de 6 meses (12 a 36 meses se atreladas ao IPCA).','% do CDI (isento)',2,'Após a carência mínima','Isento para pessoa física','FGC (até R$ 250 mil)','Prazos de 6 meses a 3 anos'],
+['CRI, CRA e debêntures incentivadas','Renda fixa privada','Dívidas de empresas (setor imobiliário, agronegócio e infraestrutura), isentas de IR. Pagam mais que títulos bancários, mas não têm FGC: o risco é a empresa não pagar. Exigem análise do emissor e diversificação.','IPCA + taxa ou % do CDI (isento)',3,'Baixa (mercado secundário)','Isento para pessoa física','Nenhuma (risco do emissor)','Investidor que já tem a base em Tesouro e CDB'],
+['Poupança','Renda fixa','Simples e isenta, mas com Selic acima de 8,5% ao ano rende só 0,5% ao mês mais a TR, bem menos que Tesouro Selic ou CDB a 100% do CDI. Rende apenas no aniversário mensal.','0,5% ao mês + TR (com Selic > 8,5%)',1,'Diária, mas perde o mês se sacar antes do aniversário','Isenta','FGC (até R$ 250 mil)','Pouco recomendada quando há alternativas melhores'],
+['Fundos de renda fixa e DI','Fundos','Um gestor aplica em títulos de renda fixa por você. Prático, mas cobra taxa de administração e tem come-cotas (antecipação de IR em maio e novembro). Só compensam com taxa baixa.','% do CDI menos a taxa de administração',2,'D+0 a D+30','Tabela regressiva + come-cotas','Nenhuma (patrimônio separado)','Quem prefere delegar a gestão'],
+['Ações','Renda variável','Você vira sócio de empresas da bolsa e ganha com valorização e dividendos. Maior potencial no longo prazo, com quedas fortes no caminho. Exige diversificação e horizonte de 5 anos ou mais.','Variável (valorização + dividendos)',4,'D+2 após a venda','15% sobre o lucro (isento se vender até R$ 20 mil por mês); day trade 20%','Nenhuma','Crescimento do patrimônio no longo prazo'],
+['ETFs (fundos de índice)','Renda variável','Fundos negociados na bolsa que copiam um índice, como o Ibovespa (BOVA11) ou o S&P 500 (IVVB11). Diversificação instantânea com custo baixo.','Acompanha o índice',3,'D+2','15% sobre o lucro, sem isenção de R$ 20 mil','Nenhuma','Diversificar com pouco dinheiro e pouco trabalho'],
+['Fundos imobiliários (FIIs)','Renda variável','Cotas de imóveis (shoppings, galpões, lajes) ou de títulos imobiliários. Pagam rendimentos mensais isentos de IR para pessoa física (cumpridas as regras). As cotas oscilam na bolsa.','Rendimento mensal + valorização',3,'D+2','Rendimentos isentos; 20% sobre lucro na venda','Nenhuma','Renda mensal'],
+['BDRs e investimento no exterior','Renda variável','Recibos de ações estrangeiras negociados na B3 (Apple, Microsoft...) ou ETFs globais. Diversificam o risco Brasil e dão exposição ao dólar.','Variável + câmbio',4,'D+2','15% sobre o lucro, sem isenção','Nenhuma','Proteção cambial e diversificação internacional'],
+['Previdência privada (PGBL/VGBL)','Previdência','Plano de longo prazo. O PGBL permite deduzir até 12% da renda tributável no IR (para quem faz a declaração completa). Atenção às taxas de administração e carregamento.','Depende do fundo escolhido',2,'Baixa (carências)','Regressiva (35% a 10%, após 10 anos) ou progressiva','Nenhuma (patrimônio separado)','Aposentadoria e planejamento sucessório'],
+['Criptomoedas','Cripto','Ativos digitais como Bitcoin e Ethereum. Volatilidade muito alta (quedas de 50% ou mais já aconteceram várias vezes) e risco de golpes. Se entrar, que seja uma parcela pequena da carteira.','Muito variável',5,'Alta (24h)','15% sobre o ganho de capital; isento se vender até R$ 35 mil por mês','Nenhuma','Parcela pequena e especulativa da carteira']];
+const OBJ=[
+['Reserva de emergência (6 a 12 meses de gastos)','Tesouro Selic, Tesouro Reserva ou CDB com liquidez diária a pelo menos 100% do CDI de banco sólido','Segurança e resgate imediato importam mais que rentabilidade. Evite ações, cripto e títulos que oscilam.'],
+['Curto prazo (até 2 anos)','CDB, LCI/LCA com vencimento na data do objetivo; Tesouro Selic','Escolha o vencimento igual à data em que vai usar o dinheiro.'],
+['Médio prazo (2 a 5 anos)','Tesouro Prefixado ou IPCA+ com vencimento próximo; LCI/LCA; CDBs de prazo maior','Com juros altos, travar uma taxa pode valer a pena; respeite o limite do FGC.'],
+['Aposentadoria e longo prazo (mais de 10 anos)','Tesouro IPCA+ ou RendA+, ETFs e ações diversificados, PGBL (se faz declaração completa)','O tempo suaviza a volatilidade da bolsa; a proteção contra a inflação é essencial.'],
+['Renda mensal','FIIs, ações pagadoras de dividendos, Tesouro IPCA+ com juros semestrais','Diversifique entre vários FIIs e setores.'],
+['Proteção contra o dólar','ETFs internacionais (como IVVB11), BDRs','Uma parcela em ativos dolarizados reduz o risco de ficar só no Brasil.']];
+const MAT=[
+['Texto','Tesouro Direto — conteúdo educativo','Guias oficiais sobre cada título, impostos e taxas.','https://www.tesourodireto.com.br/como-investir/conteudo'],
+['Texto','ANBIMA — Como Investir','Guia independente sobre produtos de investimento, riscos e custos.','https://comoinvestir.anbima.com.br/'],
+['Texto','CVM — Portal do Investidor','Material oficial do regulador, inclusive livros gratuitos sobre o mercado.','https://www.gov.br/investidor/pt-br'],
+['Texto','Banco Central — Cidadania Financeira','Educação financeira oficial: orçamento, crédito e poupança.','https://www.bcb.gov.br/cidadaniafinanceira'],
+['Texto','Bora Investir (B3)','Portal de notícias e educação da bolsa brasileira.','https://borainvestir.b3.com.br/'],
+['Texto','FGC — Sobre a garantia','Quais investimentos têm garantia e quais são os limites.','https://www.fgc.org.br/'],
+['Curso em vídeo','B3 Educação','Cursos gratuitos com certificado: renda fixa, ações, FIIs, ETFs.','https://edu.b3.com.br'],
+['Vídeo','Tesouro Direto — vídeos','Vídeos oficiais curtos sobre títulos, simulador e reinvestimento.','https://www.tesourodireto.com.br/como-investir/aprenda-a-investir/videos.htm'],
+['Vídeo','Busca no YouTube: Tesouro Direto para iniciantes','Abre a busca no YouTube com aulas sobre como comprar títulos.','https://www.youtube.com/results?search_query=tesouro+direto+para+iniciantes'],
+['Vídeo','Busca no YouTube: CDB, LCI e LCA','Comparações e explicações sobre renda fixa bancária.','https://www.youtube.com/results?search_query=CDB+LCI+LCA+qual+rende+mais'],
+['Vídeo','Busca no YouTube: fundos imobiliários','Como funcionam os FIIs e como escolher.','https://www.youtube.com/results?search_query=fundos+imobili%C3%A1rios+para+iniciantes'],
+['Vídeo','Busca no YouTube: ETFs e investimento no exterior','Diversificação global pela B3.','https://www.youtube.com/results?search_query=ETF+IVVB11+BOVA11+como+investir'],
+['Simulador','Tesouro Direto — simuladores','“Meu título ideal” e calculadora avançada oficiais do Tesouro.','https://www.tesourodireto.com.br/'],
+['Simulador','Calculadora do Cidadão (Banco Central)','Juros compostos, aplicações com depósitos regulares e correção de valores.','https://www.bcb.gov.br/acessoinformacao/calculadoradocidadao'],
+['Livro','O pequeno livro do investimento de bom senso','John C. Bogle — a defesa dos fundos de índice de baixo custo.',''],
+['Livro','Investimentos: como administrar melhor seu dinheiro','Mauro Halfeld — clássico brasileiro de finanças pessoais.',''],
+['Livro','Me Poupe!','Nathalia Arcuri — organização financeira e primeiros investimentos.',''],
+['Livro','O homem mais rico da Babilônia','George S. Clason — princípios atemporais sobre poupar e investir.','']];
+let invCat='Todas';
+function renderInv(){
+  const cats=['Todas',...new Set(INV.map(x=>x[1]))];
+  $('#invCats').innerHTML=cats.map(c=>`<button type="button" data-icat="${esc(c)}" class="${c===invCat?'on':''}">${esc(c)}</button>`).join('');
+  const dots=n=>`<span class="risk" aria-label="Risco ${n} de 5">${[1,2,3,4,5].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
+  $('#invList').innerHTML=INV.filter(x=>invCat==='Todas'||x[1]===invCat).map(x=>`<article class="item inv"><span class="k">${esc(x[1])}</span><h3>${esc(x[0])}</h3><p>${esc(x[2])}</p>
+    <dl><dt>Rende</dt><dd>${esc(x[3])}</dd><dt>Risco</dt><dd>${dots(x[4])}</dd><dt>Liquidez</dt><dd>${esc(x[5])}</dd><dt>Imposto</dt><dd>${esc(x[6])}</dd><dt>Garantia</dt><dd>${esc(x[7])}</dd><dt>Bom para</dt><dd>${esc(x[8])}</dd></dl></article>`).join('');
+  $('#objTbl').innerHTML='<tr><th>Objetivo</th><th>Opções mais indicadas</th><th>Por quê</th></tr>'+OBJ.map(o=>`<tr><td><b>${esc(o[0])}</b></td><td>${esc(o[1])}</td><td>${esc(o[2])}</td></tr>`).join('');
+  $('#matList').innerHTML=MAT.map(m=>`<article class="item"><span class="k">${esc(m[0])}</span><h3>${m[3]?`<a href="${esc(m[3])}" target="_blank" rel="noopener">${esc(m[1])}</a>`:esc(m[1])}</h3><p>${esc(m[2])}</p></article>`).join('');
+  runInvSim();
+}
+// simulador: [id, nome, tipo, padrão, unidade, IR]
+const SIMP=[
+['poup','Poupança','poup',null,'regra automática','isento'],
+['tsel','Tesouro Selic','cdi',100,'% do CDI','reg'],
+['cdb','CDB','cdi',110,'% do CDI','reg'],
+['lci','LCI / LCA','cdi',92,'% do CDI','isento'],
+['tpre','Tesouro Prefixado','pre',14.9,'% a.a.','reg'],
+['tipca','Tesouro IPCA+','ipca',7.7,'% a.a. + IPCA','reg'],
+['fdi','Fundo DI (taxa 0,5% a.a.)','cdi',100,'% do CDI','reg'],
+['acoes','Ações / ETF (hipótese)','pre',12,'% a.a. estimado','acoes'],
+['fii','FII (hipótese)','pre',11,'% a.a. estimado','isento']];
+const ON0=['poup','tsel','cdb','lci','tipca','acoes'];
+let invChart=null;
+function buildSimRows(){$('#simRows').innerHTML=SIMP.map(p=>`<label class="srow"><input type="checkbox" data-sp="${p[0]}" ${ON0.includes(p[0])?'checked':''}><span>${esc(p[1])}</span>${p[3]==null?`<small>${esc(p[4])}</small>`:`<input type="number" step="0.1" id="r-${p[0]}" value="${p[3]}" aria-label="Taxa ${esc(p[1])}"><small>${esc(p[4])}</small>`}</label>`).join('')}
+const aliq=d=>d<=180?.225:d<=360?.2:d<=720?.175:.15;
+function runInvSim(){
+  const P0=+$('#iP0').value||0,PM=+$('#iPM').value||0,n=Math.max(1,Math.round((+$('#iN').value||1)*12)),cdi=(+$('#iCDI').value||0)/100,ipca=(+$('#iIPCA').value||0)/100,selic=(+$('#iSelic').value||0)/100;
+  const C=col(),pal=[C.mute,C.mag,C.brown,C.up,C.ink,C.sea,C.dn,'#7a5cff','#1f9bd1'];const rows=[],lines=[];
+  SIMP.forEach((p,pi)=>{const cb=document.querySelector(`[data-sp="${p[0]}"]`);if(!cb||!cb.checked)return;const v=p[3]==null?null:(+$('#r-'+p[0]).value||0)/100;
+    let ra;if(p[2]==='poup')ra=selic>.085?Math.pow(1.005,12)-1:.7*selic;else if(p[2]==='cdi')ra=cdi*v;else if(p[2]==='pre')ra=v;else ra=(1+ipca)*(1+v)-1;
+    if(p[0]==='fdi')ra-=.005;const m=Math.pow(1+ra,1/12)-1;
+    const lots=[];let cust=0;const pts=[];
+    for(let t=0;t<=n;t++){if(t===0&&P0>0)lots.push({a:P0,v:P0,t:0});if(t>0&&PM>0&&t<n)lots.push({a:PM,v:PM,t});
+      if(t>0){lots.forEach(l=>l.v*=1+m);
+        if(p[0]==='tsel'||p[0]==='tpre'||p[0]==='tipca'){const tot=lots.reduce((s,l)=>s+l.v,0);const base=p[0]==='tsel'?Math.max(0,tot-10000):tot;const c=base*.002/12;cust+=c;lots.forEach(l=>l.v-=c*l.v/tot)}}
+      pts.push(lots.reduce((s,l)=>s+l.v,0))}
+    const inv=lots.reduce((s,l)=>s+l.a,0),bruto=pts.at(-1);let ir=0;
+    lots.forEach(l=>{const g=Math.max(0,l.v-l.a);if(p[5]==='reg')ir+=g*aliq((n-l.t)*30.4);else if(p[5]==='acoes')ir+=g*.15});
+    const liq=bruto-ir,real=liq/Math.pow(1+ipca,n/12);
+    rows.push({n:p[1],inv,bruto,ir,cust,liq,real,ra});lines.push({n:p[1],c:pal[pi%pal.length],pts})});
+  rows.sort((a,b)=>b.liq-a.liq);
+  const R=v=>money(v,'BRL');
+  $('#simTbl').innerHTML='<thead><tr><th>Investimento</th><th>Taxa bruta a.a.</th><th>Investido</th><th>Imposto</th><th>Custódia/taxas</th><th>Valor líquido</th><th>Ganho real*</th></tr></thead><tbody>'+rows.map((r,i)=>`<tr${i===0?' class="hl"':''}><td>${i===0?'★ ':''}${esc(r.n)}</td><td>${pct(r.ra)}</td><td>${R(r.inv)}</td><td>${R(r.ir)}</td><td>${R(r.cust)}</td><td><b>${R(r.liq)}</b></td><td class="${r.real>=r.inv?'pos':'neg'}">${pct(r.real/r.inv-1)}</td></tr>`).join('')+'</tbody>';
+  if(invChart)invChart.remove();invChart=null;if(!LW||!lines.length)return;invChart=mk($('#cInv'),0);
+  const d0=new Date();d0.setUTCHours(0,0,0,0);d0.setUTCDate(1);const tt=t=>Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()+t,1)/1000;
+  lines.forEach(L=>invChart.addLineSeries({color:L.c,lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(L.pts.map((v,t)=>({time:tt(t),value:v}))));
+  invChart.timeScale().fitContent();
+  $('#invLeg').innerHTML=lines.map(L=>`<span><i class="sw" style="background:${L.c}"></i> ${esc(L.n)}</span>`).join('');
+}
+
+/* ---------- comparar ---------- */
+let cmpChart=null;
+async function compare(){const syms=$('#qCmp').value.split(/[,;\s]+/).map(s=>s.trim().toUpperCase()).map(s=>ALIAS[s]||s).filter(Boolean).slice(0,6);const days=+$('#perCmp').value;
+  const data=await Promise.all(syms.map(s=>load(s,days)));const day=t=>Math.floor(t/86400);
+  const sets=data.map(d=>new Map(d.bars.map(b=>[day(b.time),b.close])));let common=[...sets[0].keys()].filter(k=>sets.every(m=>m.has(k))).sort((a,b)=>a-b);
+  PD=null;if(cmpChart)cmpChart.remove();cmpChart=mk($('#cCmp'));const C=col();const pal=[C.mag,C.brown,C.ink,C.up,C.sea,C.dn];
+  if(common.length<10){$('#tCmp').innerHTML='<tr><td>Poucos dias em comum entre os ativos.</td></tr>';$('#tCor').innerHTML='';return}
+  const rets=[];
+  data.forEach((d,i)=>{const base=sets[i].get(common[0]);const s=cmpChart.addLineSeries({color:pal[i%6],lineWidth:2,priceLineVisible:false});
+    s.setData(common.map(k=>({time:k*86400,value:sets[i].get(k)/base*100})));const r=[];for(let j=1;j<common.length;j++)r.push(Math.log(sets[i].get(common[j])/sets[i].get(common[j-1])));rets.push(r)});
+  cmpChart.timeScale().fitContent();
+  $('#cmpLeg').innerHTML=data.map((d,i)=>`<span><i class="sw" style="background:${pal[i%6]}"></i> ${esc(d.sym)}${d.live?'':' (simulado)'}</span>`).join('');
+  const rf=(+store.get('rf',0)||0)/100;
+  $('#tCmp').innerHTML='<tr><th>Ativo</th><th>Retorno</th><th>Vol. anual</th><th>Queda máx.</th><th>Sharpe</th></tr>'+data.map(d=>{const st=stats(d.bars.filter(b=>common.includes(day(b.time))),d.ppy,rf);
+    return `<tr><td>${esc(d.sym)}</td><td class="${st.tot>=0?'pos':'neg'}">${pct(st.tot)}</td><td>${pa(st.vol)}</td><td class="neg">${pct(st.dd)}</td><td>${fmtN(st.sharpe)}</td></tr>`}).join('');
+  const corr=(a,b)=>{const ma=a.reduce((s,v)=>s+v,0)/a.length,mb=b.reduce((s,v)=>s+v,0)/b.length;let n=0,da=0,db=0;a.forEach((v,i)=>{n+=(v-ma)*(b[i]-mb);da+=(v-ma)**2;db+=(b[i]-mb)**2});return n/Math.sqrt(da*db)};
+  $('#tCor').innerHTML='<tr><th></th>'+data.map(d=>`<th>${esc(d.sym)}</th>`).join('')+'</tr>'+data.map((d,i)=>`<tr><td>${esc(d.sym)}</td>${data.map((_,j)=>{const v=corr(rets[i],rets[j]);
+    return `<td style="background:color-mix(in srgb,var(--mag) ${Math.round(Math.max(0,v)*55)}%,transparent)">${fmtN(v,2)}</td>`}).join('')}</tr>`).join('');
+}
+
+/* ---------- simular ---------- */
+let simChart=null;
+async function simulate(){let sym=$('#qSim').value.trim().toUpperCase();sym=ALIAS[sym]||sym;const amt=+$('#aporte').value||0;const d=await load(sym,+$('#perSim').value);
+  let q=0,inv=0,lastM=null;const A=[],V=[];
+  d.bars.forEach(b=>{const dt=new Date(b.time*1000);const m=dt.getUTCFullYear()*12+dt.getUTCMonth();if(m!==lastM){q+=amt/b.close;inv+=amt;lastM=m}A.push({time:b.time,value:inv});V.push({time:b.time,value:q*b.close})});
+  PD=null;if(simChart)simChart.remove();simChart=mk($('#cSim'));const C=col();
+  simChart.addLineSeries({color:C.mute,lineWidth:2,lineStyle:2,priceLineVisible:false}).setData(A);simChart.addAreaSeries({lineColor:C.mag,topColor:C.mag.replace('rgb','rgba').replace(')',',.25)'),bottomColor:'rgba(0,0,0,0)',lineWidth:2,priceLineVisible:false}).setData(V);
+  simChart.timeScale().fitContent();
+  const fin=V.at(-1).value,res=fin/inv-1;
+  $('#kSim').innerHTML=[['Total investido',money(inv,d.cur)],['Valor final',money(fin,d.cur)],['Resultado',pct(res),res],['Aportes',String(new Set(d.bars.map(b=>{const x=new Date(b.time*1000);return x.getUTCFullYear()*12+x.getUTCMonth()})).size)],['Preço médio pago',money(inv/q,d.cur)],['Fonte',d.live?d.src:'simulado']]
+    .map(([l,v,s])=>`<div class="kpi"><b class="${s==null?'':s>=0?'pos':'neg'}">${esc(v)}</b><span>${l}</span></div>`).join('');
+}
+
+/* ---------- biblioteca ---------- */
+const YT='https://www.youtube.com/playlist?list=';
+const LIB=[
+{t:'O Investidor Inteligente',a:'Benjamin Graham',k:'Livro',g:['ações','fundamentos'],n:'A base do value investing: margem de segurança, o “Sr. Mercado” e a diferença entre investir e especular.'},
+{t:'Security Analysis',a:'Benjamin Graham e David Dodd',k:'Livro',g:['ações','fundamentos'],n:'O tratado original de análise fundamentalista de balanços e valor intrínseco.'},
+{t:'Ações Comuns, Lucros Extraordinários',a:'Philip Fisher',k:'Livro',g:['ações','fundamentos'],n:'Análise qualitativa de empresas de crescimento e o método de “ouvir o mercado” (scuttlebutt).'},
+{t:'O Jeito Peter Lynch de Investir',a:'Peter Lynch',k:'Livro',g:['ações','fundamentos'],n:'Como classificar empresas e achar boas ideias no dia a dia, com linguagem acessível.'},
+{t:'Valuation: como avaliar empresas',a:'Aswath Damodaran',k:'Livro',g:['ações','fundamentos'],n:'Fluxo de caixa descontado, múltiplos e avaliação relativa, do professor de Valuation da NYU.'},
+{t:'Análise Técnica dos Mercados Financeiros',a:'John J. Murphy',k:'Livro',g:['técnica'],n:'Referência clássica de análise gráfica: tendências, padrões, médias, IFR, MACD e volume.'},
+{t:'New Concepts in Technical Trading Systems',a:'J. Welles Wilder (1978)',k:'Livro',g:['técnica'],n:'Onde nasceram o IFR (RSI), o ATR e o ADX usados neste painel.'},
+{t:'Um Passeio Aleatório por Wall Street',a:'Burton Malkiel',k:'Livro',g:['risco','ações'],n:'O argumento da eficiência de mercado e a defesa de fundos de índice; bom contraponto à análise técnica.'},
+{t:'Iludido pelo Acaso',a:'Nassim Nicholas Taleb',k:'Livro',g:['risco','comportamento'],n:'Sorte, sobrevivência e por que bons resultados nem sempre vêm de boas decisões.'},
+{t:'A Psicologia Financeira',a:'Morgan Housel',k:'Livro',g:['comportamento'],n:'Comportamento do investidor, juros compostos e a importância de sobreviver no mercado.'},
+{t:'Rápido e Devagar',a:'Daniel Kahneman',k:'Livro',g:['comportamento'],n:'Os vieses cognitivos (ancoragem, aversão à perda) que explicam muitos erros de investidores.'},
+{t:'O Padrão Bitcoin',a:'Saifedean Ammous',k:'Livro',g:['cripto'],n:'A tese do Bitcoin como dinheiro sólido, na visão da escola austríaca; leitura opinativa, vale ler com senso crítico.'},
+{t:'Mastering Bitcoin (3ª ed.)',a:'Andreas M. Antonopoulos e David Harding',k:'Livro aberto',g:['cripto'],n:'Explicação técnica de como o Bitcoin funciona: chaves, transações, mineração, consenso. Texto livre no GitHub.',u:'https://github.com/bitcoinbook/bitcoinbook'},
+{t:'Bitcoin: A Peer-to-Peer Electronic Cash System',a:'Satoshi Nakamoto (2008)',k:'Artigo',g:['cripto'],n:'O whitepaper original, com 9 páginas. Leitura obrigatória.',u:'https://bitcoin.org/bitcoin.pdf'},
+{t:'Ethereum Whitepaper',a:'Vitalik Buterin (2013)',k:'Artigo',g:['cripto'],n:'A proposta de uma blockchain programável com contratos inteligentes.',u:'https://ethereum.org/whitepaper'},
+{t:'Portfolio Selection',a:'Harry Markowitz (Journal of Finance, 1952)',k:'Artigo',g:['risco'],n:'Fundou a teoria moderna de carteiras: diversificação via correlação, como na aba Comparar.'},
+{t:'Mutual Fund Performance',a:'William F. Sharpe (1966)',k:'Artigo',g:['risco'],n:'Onde aparece a medida de retorno por unidade de risco hoje chamada Índice de Sharpe.'},
+{t:'Efficient Capital Markets',a:'Eugene Fama (Journal of Finance, 1970)',k:'Artigo',g:['risco','ações'],n:'A hipótese dos mercados eficientes em suas formas fraca, semiforte e forte.'},
+{t:'Blockchain and Money (MIT 15.S12)',a:'Gary Gensler, MIT OpenCourseWare',k:'Curso em vídeo',g:['cripto'],n:'23 aulas gravadas no MIT em 2018 sobre blockchain, cripto e finanças, com material de apoio.',u:'https://ocw.mit.edu/15-S12F18'},
+{t:'Aula 1 de Blockchain and Money',a:'MIT OpenCourseWare no YouTube',k:'Vídeo',g:['cripto'],n:'A aula introdutória do curso, um bom ponto de partida antes de maratonar.',u:'https://www.youtube.com/watch?v=EH6vE97qIP4'},
+{t:'Valuation (curso online)',a:'Aswath Damodaran, NYU Stern',k:'Curso em vídeo',g:['ações','fundamentos'],n:'Sessões curtas cobrindo valuation intrínseco e relativo, de graça no YouTube.',u:YT+'PLUkh9m2BorqnKWu0g5ZUps_CbQ-JGtbI9'},
+{t:'Investment Philosophies',a:'Aswath Damodaran',k:'Curso em vídeo',g:['ações','técnica','fundamentos'],n:'Compara filosofias de investimento: valor, crescimento, análise técnica, indexação.',u:YT+'PLUkh9m2BorqlDJlnBXUaJaMRNE7UDckn6'},
+{t:'Foundations of Finance',a:'Aswath Damodaran',k:'Curso em vídeo',g:['fundamentos','risco'],n:'Valor do dinheiro no tempo, risco e retorno: a base para tudo o que vem depois.',u:YT+'PLUkh9m2BorqndWimijiJ-VCAXjJUrzJQU'},
+{t:'Statistics (para valuation)',a:'Aswath Damodaran',k:'Curso em vídeo',g:['risco'],n:'Média, desvio-padrão, correlação e regressão aplicados a dados de mercado.',u:YT+'PLUkh9m2BorqmXcRzWFbzcjMd7fYErVexF'},
+{t:'Accounting (para valuation)',a:'Aswath Damodaran',k:'Curso em vídeo',g:['fundamentos'],n:'Como ler balanço, DRE e fluxo de caixa com olhar de analista.',u:YT+'PLUkh9m2BorqmKaLrNBjKtFDhpdFdi8f7C'},
+{t:'Canal de Aswath Damodaran',a:'YouTube',k:'Canal',g:['ações','fundamentos'],n:'Mais de mil vídeos: aulas, análises de empresas e atualizações anuais de dados.',u:'https://www.youtube.com/@AswathDamodaranonValuation'},
+{t:'Financial Markets (ECON 252)',a:'Robert Shiller, Open Yale Courses',k:'Curso em vídeo',g:['risco','comportamento','ações'],n:'Curso de Yale do Nobel de Economia sobre mercados, bolhas e finanças comportamentais.',u:'https://oyc.yale.edu/economics/econ-252'},
+{t:'B3 Educação',a:'B3, a bolsa do Brasil',k:'Portal de cursos',g:['ações','técnica','fundamentos'],n:'Cursos online gratuitos em português, com certificado, inclusive análise de investimentos e análise técnica.',u:'https://edu.b3.com.br'},
+{t:'Portal do Investidor',a:'CVM',k:'Portal',g:['ações','cripto','risco'],n:'Material oficial da CVM sobre produtos, riscos, golpes e direitos do investidor.',u:'https://www.gov.br/investidor/pt-br'},
+{t:'Dados de Damodaran',a:'NYU Stern',k:'Base de dados',g:['fundamentos'],n:'Prêmios de risco, betas e múltiplos por setor e país, atualizados todo ano.',u:'https://pages.stern.nyu.edu/~adamodar/'}
+];
+const TAGS=['todos','ações','fundamentos','técnica','risco','comportamento','cripto'];let tag='todos';
+function renderLib(){const q=$('#qLib').value.toLowerCase();
+  $('#libTags').innerHTML=TAGS.map(t=>`<button type="button" data-tag="${t}" class="${t===tag?'on':''}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('');
+  const L=LIB.filter(x=>(tag==='todos'||x.g.includes(tag))&&(x.t+' '+x.a).toLowerCase().includes(q));
+  $('#lib').innerHTML=L.length?L.map(x=>`<article class="item"><span class="k">${esc(x.k)}</span><h3>${x.u?`<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>`:esc(x.t)}</h3><span class="src">${esc(x.a)}</span><p>${esc(x.n)}</p><div class="tags">${x.g.map(esc).join(' · ')}</div></article>`).join(''):'<p>Nada encontrado.</p>'}
+
+/* ---------- catálogo de ativos ---------- */
+// [ticker, empresa, setor B3, segmento B3]
+const B3L=`PETR4|Petrobras PN|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+PETR3|Petrobras ON|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+PRIO3|PRIO|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+RECV3|PetroReconcavo|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+BRAV3|Brava Energia|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+VBBR3|Vibra Energia|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+UGPA3|Ultrapar|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+CSAN3|Cosan|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+RAIZ4|Raízen|Petróleo, Gás e Biocombustíveis|Exploração, refino e distribuição
+VALE3|Vale|Materiais Básicos|Minerais metálicos
+CMIN3|CSN Mineração|Materiais Básicos|Minerais metálicos
+GGBR4|Gerdau|Materiais Básicos|Siderurgia
+GOAU4|Metalúrgica Gerdau|Materiais Básicos|Siderurgia
+CSNA3|CSN|Materiais Básicos|Siderurgia
+USIM5|Usiminas|Materiais Básicos|Siderurgia
+SUZB3|Suzano|Materiais Básicos|Papel e celulose
+KLBN11|Klabin|Materiais Básicos|Papel e celulose
+BRKM5|Braskem|Materiais Básicos|Petroquímicos
+UNIP6|Unipar|Materiais Básicos|Químicos diversos
+DXCO3|Dexco|Materiais Básicos|Madeira
+ELET3|Eletrobras ON|Utilidade Pública|Energia elétrica
+ELET6|Eletrobras PNB|Utilidade Pública|Energia elétrica
+EQTL3|Equatorial|Utilidade Pública|Energia elétrica
+CPLE6|Copel|Utilidade Pública|Energia elétrica
+CMIG4|Cemig|Utilidade Pública|Energia elétrica
+TAEE11|Taesa|Utilidade Pública|Energia elétrica
+ENGI11|Energisa|Utilidade Pública|Energia elétrica
+EGIE3|Engie Brasil|Utilidade Pública|Energia elétrica
+CPFE3|CPFL Energia|Utilidade Pública|Energia elétrica
+NEOE3|Neoenergia|Utilidade Pública|Energia elétrica
+AURE3|Auren Energia|Utilidade Pública|Energia elétrica
+ISAE4|ISA Energia|Utilidade Pública|Energia elétrica
+ALUP11|Alupar|Utilidade Pública|Energia elétrica
+SBSP3|Sabesp|Utilidade Pública|Água e saneamento
+CSMG3|Copasa|Utilidade Pública|Água e saneamento
+SAPR11|Sanepar|Utilidade Pública|Água e saneamento
+ITUB4|Itaú Unibanco PN|Financeiro|Bancos
+ITUB3|Itaú Unibanco ON|Financeiro|Bancos
+BBDC4|Bradesco PN|Financeiro|Bancos
+BBDC3|Bradesco ON|Financeiro|Bancos
+BBAS3|Banco do Brasil|Financeiro|Bancos
+SANB11|Santander Brasil|Financeiro|Bancos
+BPAC11|BTG Pactual|Financeiro|Bancos
+ITSA4|Itaúsa|Financeiro|Bancos
+ABCB4|Banco ABC Brasil|Financeiro|Bancos
+BRSR6|Banrisul|Financeiro|Bancos
+BPAN4|Banco Pan|Financeiro|Bancos
+B3SA3|B3|Financeiro|Serviços financeiros diversos
+BBSE3|BB Seguridade|Financeiro|Seguradoras
+PSSA3|Porto Seguro|Financeiro|Seguradoras
+CXSE3|Caixa Seguridade|Financeiro|Seguradoras
+IRBR3|IRB(Re)|Financeiro|Resseguradoras
+MULT3|Multiplan|Financeiro|Exploração de imóveis
+ALOS3|Allos|Financeiro|Exploração de imóveis
+IGTI11|Iguatemi|Financeiro|Exploração de imóveis
+MGLU3|Magazine Luiza|Consumo Cíclico|Eletrodomésticos (comércio)
+LREN3|Lojas Renner|Consumo Cíclico|Tecidos, vestuário e calçados (comércio)
+CEAB3|C&A|Consumo Cíclico|Tecidos, vestuário e calçados (comércio)
+GUAR3|Guararapes (Riachuelo)|Consumo Cíclico|Tecidos, vestuário e calçados (comércio)
+AZZA3|Azzas 2154|Consumo Cíclico|Tecidos, vestuário e calçados (comércio)
+VIVA3|Vivara|Consumo Cíclico|Acessórios
+ALPA4|Alpargatas|Consumo Cíclico|Calçados
+GRND3|Grendene|Consumo Cíclico|Calçados
+SBFG3|Grupo SBF (Centauro)|Consumo Cíclico|Produtos diversos (comércio)
+PETZ3|Petz|Consumo Cíclico|Produtos diversos (comércio)
+CYRE3|Cyrela|Consumo Cíclico|Incorporações
+MRVE3|MRV|Consumo Cíclico|Incorporações
+EZTC3|EZTEC|Consumo Cíclico|Incorporações
+DIRR3|Direcional|Consumo Cíclico|Incorporações
+CURY3|Cury|Consumo Cíclico|Incorporações
+TEND3|Tenda|Consumo Cíclico|Incorporações
+EVEN3|Even|Consumo Cíclico|Incorporações
+JHSF3|JHSF|Consumo Cíclico|Incorporações
+RENT3|Localiza|Consumo Cíclico|Aluguel de carros
+MOVI3|Movida|Consumo Cíclico|Aluguel de carros
+VAMO3|Vamos|Consumo Cíclico|Aluguel de máquinas e equipamentos
+COGN3|Cogna|Consumo Cíclico|Serviços educacionais
+YDUQ3|Yduqs|Consumo Cíclico|Serviços educacionais
+CVCB3|CVC|Consumo Cíclico|Viagens e turismo
+SMFT3|Smart Fit|Consumo Cíclico|Atividades esportivas
+ABEV3|Ambev|Consumo não Cíclico|Cervejas e refrigerantes
+MBRF3|MBRF (BRF + Marfrig)|Consumo não Cíclico|Carnes e derivados
+BEEF3|Minerva|Consumo não Cíclico|Carnes e derivados
+SMTO3|São Martinho|Consumo não Cíclico|Açúcar e álcool
+SLCE3|SLC Agrícola|Consumo não Cíclico|Agricultura
+MDIA3|M. Dias Branco|Consumo não Cíclico|Alimentos diversos
+CAML3|Camil|Consumo não Cíclico|Alimentos diversos
+ASAI3|Assaí|Consumo não Cíclico|Alimentos (comércio)
+PCAR3|GPA (Pão de Açúcar)|Consumo não Cíclico|Alimentos (comércio)
+NATU3|Natura|Consumo não Cíclico|Produtos de uso pessoal
+RDOR3|Rede D'Or|Saúde|Serviços médico-hospitalares
+HAPV3|Hapvida|Saúde|Serviços médico-hospitalares
+FLRY3|Fleury|Saúde|Serviços médico-hospitalares
+ODPV3|Odontoprev|Saúde|Serviços médico-hospitalares
+RADL3|Raia Drogasil|Saúde|Medicamentos (comércio)
+PGMN3|Pague Menos|Saúde|Medicamentos (comércio)
+HYPE3|Hypera|Saúde|Medicamentos e outros produtos
+WEGE3|WEG|Bens Industriais|Motores, compressores e outros
+EMBR3|Embraer|Bens Industriais|Material aeronáutico e de defesa
+RAIL3|Rumo|Bens Industriais|Transporte ferroviário
+CCRO3|CCR (Motiva)|Bens Industriais|Exploração de rodovias
+ECOR3|Ecorodovias|Bens Industriais|Exploração de rodovias
+AZUL4|Azul|Bens Industriais|Transporte aéreo
+HBSA3|Hidrovias do Brasil|Bens Industriais|Transporte hidroviário
+POMO4|Marcopolo|Bens Industriais|Material rodoviário
+RAPT4|Randon|Bens Industriais|Material rodoviário
+TUPY3|Tupy|Bens Industriais|Material rodoviário
+LEVE3|Mahle Metal Leve|Bens Industriais|Material rodoviário
+KEPL3|Kepler Weber|Bens Industriais|Máquinas e equipamentos
+ROMI3|Romi|Bens Industriais|Máquinas e equipamentos
+VIVT3|Telefônica Brasil (Vivo)|Comunicações|Telecomunicações
+TIMS3|TIM|Comunicações|Telecomunicações
+TOTS3|Totvs|Tecnologia da Informação|Programas e serviços
+LWSA3|Locaweb|Tecnologia da Informação|Programas e serviços
+INTB3|Intelbras|Tecnologia da Informação|Computadores e equipamentos
+POSI3|Positivo Tecnologia|Tecnologia da Informação|Computadores e equipamentos`.split('\n').map(l=>{const [t,n,s,g]=l.split('|');return {t,n,s,g}});
+const B3MAP=Object.fromEntries(B3L.map(x=>[x.t,x]));
+const CRL=`BTC|Bitcoin|Reserva de valor
+ETH|Ethereum|Contratos inteligentes (camada 1)
+SOL|Solana|Contratos inteligentes (camada 1)
+BNB|BNB|Contratos inteligentes (camada 1)
+ADA|Cardano|Contratos inteligentes (camada 1)
+AVAX|Avalanche|Contratos inteligentes (camada 1)
+TRX|Tron|Contratos inteligentes (camada 1)
+DOT|Polkadot|Contratos inteligentes (camada 1)
+NEAR|Near|Contratos inteligentes (camada 1)
+SUI|Sui|Contratos inteligentes (camada 1)
+APT|Aptos|Contratos inteligentes (camada 1)
+TON|Toncoin|Contratos inteligentes (camada 1)
+ATOM|Cosmos|Contratos inteligentes (camada 1)
+ALGO|Algorand|Contratos inteligentes (camada 1)
+HBAR|Hedera|Contratos inteligentes (camada 1)
+ICP|Internet Computer|Contratos inteligentes (camada 1)
+ARB|Arbitrum|Escalabilidade (camada 2)
+OP|Optimism|Escalabilidade (camada 2)
+POL|Polygon|Escalabilidade (camada 2)
+XRP|XRP|Pagamentos
+LTC|Litecoin|Pagamentos
+BCH|Bitcoin Cash|Pagamentos
+XLM|Stellar|Pagamentos
+LINK|Chainlink|Oráculos e infraestrutura
+GRT|The Graph|Oráculos e infraestrutura
+FIL|Filecoin|Oráculos e infraestrutura
+UNI|Uniswap|Finanças descentralizadas (DeFi)
+AAVE|Aave|Finanças descentralizadas (DeFi)
+LDO|Lido DAO|Finanças descentralizadas (DeFi)
+CRV|Curve|Finanças descentralizadas (DeFi)
+PENDLE|Pendle|Finanças descentralizadas (DeFi)
+JUP|Jupiter|Finanças descentralizadas (DeFi)
+FET|Artificial Superintelligence (FET)|Inteligência artificial
+RENDER|Render|Inteligência artificial
+TAO|Bittensor|Inteligência artificial
+SAND|The Sandbox|Jogos e metaverso
+MANA|Decentraland|Jogos e metaverso
+AXS|Axie Infinity|Jogos e metaverso
+IMX|Immutable|Jogos e metaverso
+DOGE|Dogecoin|Memecoins
+SHIB|Shiba Inu|Memecoins
+PEPE|Pepe|Memecoins
+WIF|dogwifhat|Memecoins
+BONK|Bonk|Memecoins
+FLOKI|Floki|Memecoins
+ZEC|Zcash|Privacidade
+USDC|USD Coin|Stablecoins
+FDUSD|First Digital USD|Stablecoins`.split('\n').map(l=>{const [t,n,g]=l.split('|');return {t,n,s:g,g:''}});
+const CRMAP=Object.fromEntries(CRL.map(x=>[x.t,x]));
+const SECT_PT={'Finance':'Financeiro','Energy Minerals':'Energia e combustíveis','Non-Energy Minerals':'Mineração e siderurgia','Utilities':'Utilidade pública','Retail Trade':'Varejo','Consumer Non-Durables':'Consumo não durável','Consumer Durables':'Consumo durável','Consumer Services':'Serviços ao consumidor','Process Industries':'Indústrias de transformação','Producer Manufacturing':'Bens industriais','Transportation':'Transporte','Health Services':'Serviços de saúde','Health Technology':'Tecnologia em saúde','Technology Services':'Serviços de tecnologia','Electronic Technology':'Tecnologia eletrônica','Communications':'Comunicações','Industrial Services':'Serviços industriais','Distribution Services':'Distribuição','Commercial Services':'Serviços comerciais','Miscellaneous':'Diversos'};
+let mkt='b3',b3mode='cur',setorF='Todos',live={b3:null,cr:null,b3all:null},loading={};
+const arr=j=>Array.isArray(j)?j:(Object.values(j||{}).find(Array.isArray)||[]);
+async function fetchB3(){if(loading.b3)return;loading.b3=1;
+  try{const j=await getJSON('https://brapi.dev/api/v2/tickers?type=stock&limit=2000&sortBy=marketCap&sortOrder=desc');
+    const L=arr(j).filter(x=>x&&x.symbol);live.b3=Object.fromEntries(L.map(x=>[x.symbol,x]));
+    live.b3all=L.map(x=>({t:x.symbol,n:x.longName||x.name||x.symbol,s:SECT_PT[x.sector]||x.sector||'Sem setor informado',g:x.subsector||x.subType||'',q:x.quote}));
+  }catch(e){live.b3=false}renderAtv()}
+async function fetchCr(){if(loading.cr)return;loading.cr=1;
+  try{const j=await getJSON('https://api.binance.com/api/v3/ticker/24hr?type=MINI');const m={};
+    j.forEach(x=>{if(x.symbol.endsWith('USDT'))m[x.symbol.slice(0,-4)]={lastPrice:+x.lastPrice,changePercent:x.openPrice>0?(x.lastPrice/x.openPrice-1)*100:null}});live.cr=m;
+  }catch(e){live.cr=false}renderAtv()}
+function openAtv(){fetchB3();fetchCr();renderAtv()}
+function renderAtv(){
+  $('#segB3').style.display=mkt==='b3'?'':'none';
+  let L,src;
+  if(mkt==='ix'){L=[{t:'IBOV',n:'Ibovespa',s:'Índices',g:'Índice de ações da B3'},{t:'DOLAR',n:'Dólar comercial (USD/BRL)',s:'Câmbio',g:'Moedas contra o real'},{t:'EURO',n:'Euro (EUR/BRL)',s:'Câmbio',g:'Moedas contra o real'}];src='Ibovespa via brapi.dev (requer token gratuito); dólar e euro via AwesomeAPI.'}
+  else if(mkt==='cr'){L=CRL.map(x=>({...x,q:live.cr&&live.cr[x.t]}));src=live.cr?'Preços e variação de 24h da Binance (em US$).':live.cr===false?'Sem acesso à Binance daqui: lista sem preços. No arquivo HTML os preços aparecem.':'Buscando preços na Binance…'}
+  else if(b3mode==='all'){if(live.b3all){L=live.b3all;src=`${L.length} ações listadas, via brapi.dev. Setores na classificação da brapi; o segmento aparece em inglês, como vem da fonte.`}
+    else{L=[];src=live.b3===false?'Não foi possível baixar a lista completa daqui. Use o arquivo HTML no navegador, ou veja as principais.':'Baixando a lista completa da B3…'}}
+  else{L=B3L.map(x=>({...x,q:live.b3&&live.b3[x.t]&&live.b3[x.t].quote}));src=`${L.length} ações mais negociadas, na classificação setorial da B3. `+(live.b3?'Preços via brapi.dev (podem ter atraso).':live.b3===false?'Sem preços aqui; no arquivo HTML eles aparecem.':'Buscando preços…')}
+  $('#atvNote').textContent=src+' Clique para analisar; use + para comparar.';
+  const sets=['Todos',...new Set(L.map(x=>x.s))];if(!sets.includes(setorF))setorF='Todos';
+  $('#setores').innerHTML=sets.map(s=>`<button type="button" data-setor="${esc(s)}" class="${s===setorF?'on':''}">${esc(s)}</button>`).join('');
+  const q=$('#qAtv').value.trim().toLowerCase();
+  const F=L.filter(x=>(setorF==='Todos'||x.s===setorF)&&(!q||(x.t+' '+x.n+' '+x.g+' '+x.s).toLowerCase().includes(q)));
+  const by=new Map();F.forEach(x=>{if(!by.has(x.s))by.set(x.s,new Map());const m=by.get(x.s);if(!m.has(x.g))m.set(x.g,[]);m.get(x.g).push(x)});
+  const cur=mkt==='cr'?'USD':'BRL';
+  const row=x=>{const p=x.q&&x.q.lastPrice,c=x.q&&x.q.changePercent;
+    return `<div class="asset"><button type="button" class="go" data-go="${esc(x.t)}"><b>${esc(x.t)}</b><span>${esc(x.n)}</span></button>${p?`<span class="q">${esc(money(+p,cur))}<br><span class="${c>=0?'pos':'neg'}">${c==null?'':esc(pct(c/100))}</span></span>`:''}<button type="button" class="plus" data-cmp="${esc(x.t)}" aria-label="Adicionar ${esc(x.t)} à comparação">+</button></div>`};
+  $('#atv').innerHTML=F.length?[...by].map(([s,m])=>`<details class="grp" open><summary>${esc(s)} <small>${(k=>k+(k===1?' ativo':' ativos'))([...m.values()].reduce((a,v)=>a+v.length,0))}</small></summary>${[...m].map(([g,xs])=>`${g?`<div class="seghd">${esc(g)}</div>`:''}<div class="rows">${xs.map(row).join('')}</div>`).join('')}</details>`).join(''):`<p>${L.length?'Nada encontrado para essa busca.':''}</p>`;
+}
+
+/* ---------- navegação e eventos ---------- */
+const VIEWS=['analise','ativos','comparar','simular','investir','informativos','biblioteca'];const done={};
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'analise';
+  VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===v));  $$('#nav a').forEach(a=>{if(a.hash==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(!done[v]){done[v]=1;if(v==='comparar')compare();if(v==='simular')simulate();if(v==='biblioteca')renderLib();if(v==='ativos')openAtv();if(v==='informativos')renderNews();if(v==='investir'){buildSimRows();renderInv()}}}
+window.addEventListener('hashchange',route);
+$('#quick').innerHTML=QUICK.map(s=>`<button type="button" data-go="${s}">${s}</button>`).join('');
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){analyze(g.dataset.go);if(location.hash&&location.hash!=='#analise')location.hash='analise'}
+  const rm=e.target.closest('[data-rm]');if(rm){store.set('wl',store.get('wl',[]).filter(s=>s!==rm.dataset.rm));renderWl()}
+  const sm=e.target.closest('#segMkt [data-m]');if(sm){mkt=sm.dataset.m;setorF='Todos';$$('#segMkt button').forEach(b=>b.classList.toggle('on',b===sm));renderAtv()}
+  const sb=e.target.closest('#segB3 [data-b]');if(sb){b3mode=sb.dataset.b;setorF='Todos';$$('#segB3 button').forEach(b=>b.classList.toggle('on',b===sb));renderAtv()}
+  const se=e.target.closest('[data-setor]');if(se){setorF=se.dataset.setor;renderAtv()}
+  const cp=e.target.closest('[data-cmp]');if(cp){const L=$('#qCmp').value.split(/[,;\s]+/).filter(Boolean);if(!L.includes(cp.dataset.cmp))L.push(cp.dataset.cmp);$('#qCmp').value=L.slice(-6).join(', ');cp.textContent='✓';setTimeout(()=>cp.textContent='+',900)}
+  const ic=e.target.closest('[data-icat]');if(ic){invCat=ic.dataset.icat;renderInv()}
+  const t=e.target.closest('[data-tag]');if(t){tag=t.dataset.tag;renderLib()}
+  const p=e.target.closest('#segPer [data-p]');if(p){per=+p.dataset.p;$$('#segPer button').forEach(b=>b.classList.toggle('on',b===p));analyze($('#qSym').value)}});
+$('#fSearch').addEventListener('submit',e=>{e.preventDefault();analyze($('#qSym').value)});
+$('#fCmp').addEventListener('submit',e=>{e.preventDefault();compare()});
+$('#fSim').addEventListener('submit',e=>{e.preventDefault();simulate()});
+$('#qLib').addEventListener('input',renderLib);
+$('#qAtv').addEventListener('input',renderAtv);
+$('#v-investir').addEventListener('input',e=>{if(e.target.matches('input'))runInvSim()});
+$('#tog').addEventListener('change',()=>{drawAnalysis();if(cur)panel()});
+$('#addWl').addEventListener('click',()=>{if(!cur)return;const wl=store.get('wl',[]);if(!wl.includes(cur.sym))wl.push(cur.sym);store.set('wl',wl);renderWl()});
+$('#tok').value=store.get('tok','');$('#rf').value=store.get('rf',0);
+$('#saveCfg').addEventListener('click',()=>{store.set('tok',$('#tok').value.trim());store.set('rf',+$('#rf').value||0);cache.clear();analyze($('#qSym').value)});
+$('#csv').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();const rows=txt.trim().split(/\r?\n/).map(l=>l.split(/[;,]/).map(s=>s.trim().replace(/^"|"$/g,'')));
+  const h=rows[0].map(s=>s.toLowerCase());const ix=(...n)=>h.findIndex(x=>n.some(k=>x.startsWith(k)));
+  const iD=ix('data','date'),iO=ix('abert','open'),iH=ix('máx','max','high'),iL=ix('mín','min','low'),iC=ix('fech','close','adj'),iV=ix('vol');
+  const pd=s=>{const m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);return (m?Date.UTC(+m[3],m[2]-1,+m[1]):Date.parse(s.slice(0,10)+'T00:00:00Z'))/1000};
+  const num=s=>+String(s).replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.');
+  const bars=dedupe(rows.slice(1).map(r=>({time:pd(r[iD]),open:num(r[iO>=0?iO:iC]),high:num(r[iH>=0?iH:iC]),low:num(r[iL>=0?iL:iC]),close:num(r[iC]),volume:iV>=0?num(r[iV]):0})).filter(b=>isFinite(b.time)&&isFinite(b.close)&&b.close>0));
+  if(bars.length<30){$('#tSrc').textContent='CSV com poucas linhas válidas (mínimo 30).';return}
+  const sym=f.name.replace(/\.csv$/i,'').toUpperCase();cur={sym,name:sym,cur:'BRL',bars,src:'arquivo CSV importado',live:true,ppy:252};drawAnalysis();panel();location.hash='analise'});
+const mo=new MutationObserver(()=>{drawAnalysis();done.investir&&runInvSim();done.comparar&&compare();done.simular&&simulate()});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>drawAnalysis())}catch(e){}
+renderWl();route();analyze(store.get('last','BTC'));
+}
+</script>
+</body>
+</html>
